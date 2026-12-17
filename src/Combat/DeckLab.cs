@@ -1,0 +1,250 @@
+namespace SpireCoach.Combat;
+
+// Plays a whole deck through typical fights of an act, to compare decks with each other.
+public static partial class Planner
+{
+    private const int LabThreads = 4, LabHorizon = 14;
+
+    // Average result over the act's typical fights, in HP (higher is better). Decks that share
+    // cards also share their shuffles, so even small differences between them mean something.
+    public static float[] CompareDecks(Snapshot player, List<List<Playable>> decks, int rounds) =>
+        Compare(decks.Select(d => (player, d)).ToList(), rounds, 0.3f, 0.3f, 0.4f);
+
+    // The same for any mix of player state and deck, weighing hallway, elite and boss fights.
+    public static float[] Compare(List<(Snapshot Player, List<Playable> Deck)> decks, int rounds, params float[] weights)
+    {
+        float[,] total = Practice(decks, rounds, weights);
+        return Enumerable.Range(0, decks.Count).Select(d => Enumerable.Range(0, rounds).Average(r => total[d, r])).ToArray();
+    }
+
+    // HP a typical hallway fight and an elite fight cost this deck, as a share of max HP (1 = death).
+    public static float[] Dangers(Snapshot player, List<Playable> deck, int rounds)
+    {
+        List<(Snapshot, List<Playable>)> one = new() { (player, deck) };
+        float Share(params float[] weights)
+        {
+            float[,] total = Practice(one, rounds, weights);
+            return Enumerable.Range(0, rounds).Average(r => Math.Min(1f, -total[0, r] / player.MaxHp));
+        }
+        return new[] { Share(1, 0, 0), Share(0, 1, 0) };
+    }
+
+    // How often this deck beats the act's boss, 0 to 1. A lost fight always costs far more than 150.
+    public static float BossOdds(Snapshot player, List<Playable> deck, int rounds)
+    {
+        float[,] total = Practice(new() { (player, deck) }, rounds, 0, 0, 1);
+        return Enumerable.Range(0, rounds).Count(r => total[0, r] > -150) / (float)rounds;
+    }
+
+    // One fight of this deck against a boss, for tools/Arena. Same convention as Simulate: 0 is a win without losing HP.
+    public static float BossFight(Snapshot player, List<Playable> deck, string boss, int seed, bool carefully)
+    {
+        player = player.Copy();
+        player.NextBoss = boss;
+        Snapshot start = DeckLab.Fights(player)[2][0];
+        Piles piles = new(deck, new List<Playable>(), seed);
+        start.Cards = new List<Playable>();
+        piles.Draw(start.Cards, start.HandDraw + start.NextDraw);
+        start.NextDraw = 0;
+        (_, State state, float turnsLeft) = carefully ? Choose(piles.ShownOn(start)) : Search(start, QuickBeam, null);
+        return Simulate(start, state, turnsLeft, piles, new Random(seed), 30, carefully);
+    }
+
+    private static float[,] Practice(List<(Snapshot Player, List<Playable> Deck)> decks, int rounds, params float[] weights)
+    {
+        Snapshot[][][] versions = decks.Select(d => DeckLab.Fights(d.Player)).ToArray();
+        float[,] total = new float[decks.Count, rounds];
+        Parallel.For(0, decks.Count * rounds, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 4, 1, LabThreads) }, n =>
+        {
+            int deck = n % decks.Count, round = n / decks.Count;
+            Snapshot[][] fights = versions[deck];
+            for (int f = 0; f < fights.Length; f++)
+            {
+                if (weights[f] <= 0)
+                {
+                    continue;
+                }
+                int seed = round * 7919 + f * 104729 + 31;
+                Snapshot start = fights[f][round % fights[f].Length].Copy();
+                start.Enemies = start.Enemies.Select(e => e.Copy()).ToList();
+                Piles piles = new(decks[deck].Deck, new List<Playable>(), seed);
+                start.Cards = new List<Playable>();
+                piles.Draw(start.Cards, start.HandDraw + start.NextDraw);
+                start.NextDraw = 0;
+                (_, State state, float turnsLeft) = Search(start, QuickBeam, null);
+                total[deck, round] += weights[f] * Simulate(start, state, turnsLeft, piles, new Random(seed), LabHorizon);
+            }
+        });
+        return total;
+    }
+}
+
+public static class DeckLab
+{
+    public const int MostEnemies = 5;
+
+    // Typical hallway groups, the zone's elites and the act's boss (the map shows which one is
+    // coming), with their real numbers on high Ascension.
+    public static Snapshot[][] Fights(Snapshot player)
+    {
+        Snapshot[] typical = Typical(player);
+        return new[]
+        {
+            new[] { typical[0] },
+            Elites(player.Zone) is { } elites ? elites.Select(e => Fight(player, false, e)).ToArray() : new[] { typical[1] },
+            new[] { Boss(player.NextBoss) is { } boss ? Fight(player, true, boss) : typical[2] }
+        };
+    }
+
+    private static List<Enemy>[]? Elites(string zone) => zone switch
+    {
+        "OVERGROWTH" => new[]
+        {
+            With(Solo(90, M(19), M(4, 3)), e => e.Growth = 1),
+            new() { Pattern(132, 2, M(0), M(0, 0, 10), M(15)) },
+            Enumerable.Range(0, 4).Select(i => Servant(Pattern(20, 3, M(0), M(0), M(0), M(7), M(0, 0, 2, 1)))).Prepend(Make(67, 0, M(5, 4), M(0, 0, 0, 3))).ToList()
+        },
+        "UNDERDOCKS" => new[]
+        {
+            With(Enumerable.Range(0, 4).Select(i => Make(30, i, M(5), M(7), M(1, 3), M(0, 0, 3))).ToList(), e => e.CurlUp = 7),
+            With(Solo(80, M(16), M(16), M(11, 1, 4), M(8, 2)), e => e.TurnCap = 20),
+            Solo(150, M(18), M(6, 3), M(18), M(6, 3), M(0), M(0))
+        },
+        "HIVE" => new[]
+        {
+            With(Enumerable.Range(0, 3).Select(i => Make(49, i, M(6, 2), Curse(M(9), 1), M(7, 1, 2))).ToList(), e => e.Regrow = 25),
+            With(Solo(165, M(3, 8), M(20), M(0, 0, 2)), e => e.JunkPerHit = 1),
+            Solo(171, M(17), M(17), M(6, 3), M(12))
+        },
+        "GLORY" => new[]
+        {
+            new() { Make(108, 0, M(0, 0, 3), M(10, 2), M(17)), Make(97, 0, M(0), M(17), M(4, 3)), Make(89, 0, M(7), M(0), M(11), M(0), M(40)) },
+            new() { Pattern(320, 1, M(30), Adds(StatusCard.Burn, M(12, 1, 0, 4)), Blocks(15, M(0, 0, 5)), M(40)) },
+            Solo(254, M(31), M(7, 4), Curse(M(19), 2, 0, 2))
+        },
+        _ => null
+    };
+
+    private static List<Enemy>? Boss(string name) => name switch
+    {
+        "VANTOM_BOSS" => With(Solo(183, M(8), M(7, 2), M(30, 1, 0, 3), M(0, 0, 2)), e => e.Slippery = 9),
+        "CEREMONIAL_BEAST_BOSS" => Solo(262, M(0), M(20, 1, 2), M(20, 1, 2), M(20, 1, 2), M(20, 1, 2), M(0), M(17), M(19, 1, 4)),
+        "THE_KIN_BOSS" => Kin(),
+        "WATERFALL_GIANT_BOSS" => new() { Pattern(250, 1, Steam(20, M(0)), Steam(3, Curse(M(16), 1)), Steam(3, M(11)), Steam(3, new EnemyMove { Heal = 15 }), Steam(3, M(26)), Steam(3, M(14))) },
+        "SOUL_FYSH_BOSS" => Solo(221, Adds(StatusCard.Beckon, M(0, 0, 0, 2)), M(18), Adds(StatusCard.Beckon, M(8, 1, 0, 1)), new EnemyMove { Fade = 1 }, Curse(M(15), 0, 0, 3)),
+        "LAGAVULIN_MATRIARCH_BOSS" => new() { Pattern(233, 2, Blocks(12, M(0)), Blocks(12, M(0)), M(21), M(10, 2), Blocks(14, M(14)), new EnemyMove { Strength = 2, SapStrength = 2, SapDexterity = 2 }) },
+        "THE_INSATIABLE_BOSS" => Solo(341, M(0, 0, 0, 3), M(9, 2), M(31), M(0, 0, 3), M(9, 2)),
+        "KNOWLEDGE_DEMON_BOSS" => Solo(399, M(0), M(18), M(9, 3), new EnemyMove { Damage = 13, Hits = 1, Strength = 3, Heal = 30 }),
+        "KAISER_CRAB_BOSS" => new() { Make(219, 0, M(14), M(4), Curse(M(7, 2), 2, 2), M(0, 0, 3), M(14)), Make(209, 0, M(4), M(20), M(0, 0, 3), M(35), M(0)) },
+        "QUEEN_BOSS" => new() { Queen(), Servant(Pattern(211, 2, M(32), M(22), M(8, 3), M(16), M(16))) },
+        "TEST_SUBJECT_BOSS" => With(Solo(111, M(22), Curse(M(16), 0, 0, 1)), e => { e.Enrage = 3; e.Then = SecondForm(true); }),
+        "AEONGLASS_BOSS" => With(Solo(535, Blocks(33, M(26)), M(12, 2), Adds(StatusCard.Wither, M(0, 0, 5, 4))), e => e.Artifact = 3),
+        _ => null
+    };
+
+    // Test Subject gets up twice. The second form hits once more every turn; the third can only be hurt every other turn.
+    public static Enemy SecondForm(bool tough)
+    {
+        Enemy e = Pattern(tough ? 212 : 200, 5, M(11, 3), M(11, 4), M(11, 5), M(11, 6), M(11, 7), M(11, 8));
+        e.Then = ThirdForm(tough);
+        return e;
+    }
+
+    public static Enemy ThirdForm(bool tough)
+    {
+        Enemy e = Make(tough ? 313 : 300, 0, M(11, 3), M(45), Adds(StatusCard.Burn, M(0, 0, 3, 5)));
+        e.Flickers = true;
+        return e;
+    }
+
+    private static EnemyMove Curse(EnemyMove move, int weak, int frail = 0, int vulnerable = 0)
+    {
+        (move.Weak, move.Frail, move.Vulnerable) = (weak, frail, vulnerable);
+        return move;
+    }
+
+    private static EnemyMove Adds(StatusCard card, EnemyMove move)
+    {
+        move.Card = card;
+        return move;
+    }
+
+    private static EnemyMove Blocks(int amount, EnemyMove move)
+    {
+        move.Block = amount;
+        return move;
+    }
+
+    private static EnemyMove Steam(int amount, EnemyMove move)
+    {
+        move.Steam = amount;
+        return move;
+    }
+
+    private static Enemy Queen()
+    {
+        Enemy queen = Pattern(419, 3, M(0), Curse(M(0), 99, 99, 99), new EnemyMove { Block = 20, Strength = 1, ForMinions = true }, M(4, 5), M(18), M(0, 0, 2));
+        queen.Moves[1].Next = new() { 2, 3 };
+        queen.Moves[2].Next = new() { 2, 3 };
+        return queen;
+    }
+
+    private static List<Enemy> Kin()
+    {
+        List<Enemy> kin = Solo(199, Curse(M(9), 0, 1), Curse(M(9), 1), M(3, 3), M(0, 0, 3));
+        kin.Add(Servant(Make(62, 0, M(5), M(2, 2), M(0, 0, 3))));
+        kin.Add(Servant(Make(62, 1, M(5), M(2, 2), M(0, 0, 3))));
+        return kin;
+    }
+
+    private static List<Enemy> With(List<Enemy> enemies, Action<Enemy> change)
+    {
+        enemies.ForEach(change);
+        return enemies;
+    }
+
+    private static Enemy Servant(Enemy e)
+    {
+        e.Minion = true;
+        return e;
+    }
+
+    private static Snapshot[] Typical(Snapshot player) => player.Act switch
+    {
+        1 => new[] { Fight(player, false, Group(3, 24, 7, 10)), Fight(player, false, Solo(100, M(17), M(4, 3, 1))), Fight(player, true, Solo(190, M(8), M(7, 2), M(30), M(0, 0, 2))) },
+        2 => new[] { Fight(player, false, Group(3, 48, 10, 14)), Fight(player, false, Solo(165, M(18, 1, 1), M(6, 3), M(10, 1, 2))), Fight(player, true, Solo(320, M(9, 2), M(28), M(0, 0, 2), M(9, 2))) },
+        _ => new[] { Fight(player, false, Group(3, 65, 13, 19)), Fight(player, false, Solo(260, M(24), M(9, 3), M(14, 1, 3))), Fight(player, true, Solo(420, M(12, 2, 1), M(32), M(0, 0, 3), M(7, 4))) }
+    };
+
+    private static EnemyMove M(int damage, int hits = 1, int strength = 0, int junk = 0) => new() { Damage = damage, Hits = damage > 0 ? hits : 0, Strength = strength, Junk = junk };
+
+    private static Snapshot Fight(Snapshot player, bool boss, List<Enemy> enemies)
+    {
+        Snapshot s = player.Copy();
+        s.Boss = boss;
+        s.Enemies = enemies;
+        return s;
+    }
+
+    private static List<Enemy> Solo(int hp, params EnemyMove[] moves) => new() { Make(hp, 0, moves) };
+
+    private static List<Enemy> Group(int count, int hp, int light, int heavy) =>
+        Enumerable.Range(0, count).Select(i => Make(hp, i % 3, M(light), M(heavy), M(0, 0, 1))).ToList();
+
+    // After the last move, the pattern goes back to the given one instead of the first.
+    private static Enemy Pattern(int hp, int back, params EnemyMove[] moves)
+    {
+        Enemy e = Make(hp, 0, moves);
+        moves[^1].Next[0] = back;
+        return e;
+    }
+
+    private static Enemy Make(int hp, int first, params EnemyMove[] moves)
+    {
+        for (int i = 0; i < moves.Length; i++)
+        {
+            moves[i].Next.Add((i + 1) % moves.Length);
+        }
+        return new Enemy { Name = "Enemy", Hp = hp, MaxHp = hp, Moves = moves.ToList(), Move = first, HitDamage = moves[first].Damage, HitCount = moves[first].Hits };
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "SpireCoach",
+  "name": "Spire Coach",
+  "author": "Timothylee23",
+  "description": "A coach that suggests which cards to play, draft, buy, upgrade and remove, where to rest and which path to take.",
+  "version": "v0.1.0",
+  "min_game_version": "0.115.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false
+}

@@ -1,0 +1,32 @@
+Akabeko 60  AlchemicalCoffer 60  AmethystAubergine 54  Anchor 64  ArcaneScroll 62  ArchaicTooth 71  ArtOfWar 60  Astrolabe 72  BagOfMarbles 64
+BagOfPreparation 72  BathRobes 60  BathTowel 70  BeatingRemnant 72  BeautifulBracelet 62  Bellows 62  BeltBuckle 64  BigHat 60  BigMushroom 48
+BiiigHug 64  BingBong 46  BizarreLamp 54  BlackStar 62  BlessedAntler 74  BloodSoakedRose 76  BloodVial 54  BoneFlute 58  BoneTea 56
+BookOfFiveRings 56  BoomingConch 60  BowlerHat 50  Bread 66  BrilliantScarf 70  Brimstone 72  BronzeScales 58  BurningSticks 56  Byrdine 60
+Byrdpip 58  CallingBell 68  Candelabra 62  CaptainsWheel 60  Cauldron 58  CentennialPuzzle 60  Chandelier 70  CharonsAshes 60  ChemicalX 56
+ChoicesParadox 62  ChosenCheese 58  Claws 65  CloakClasp 60  Crossbow 72  CursedPearl 62  DataDisk 66  DaughterOfTheWind 62  DelicateFrond 66
+DemonTongue 52  DiamondDiadem 65  DingyRug 50  DistinguishedCape 50  DollysMirror 60  DowsingRod 52  DragonFruit 54  DreamCatcher 56  Driftwood 57
+DustyTome 62  Ectoplasm 72  ElectricShrymp 62  EmberTea 58  EmptyCage 62  EternalFeather 54  ExerciseMat 56  FakeAnchor 48  FakeBloodVial 46
+FakeHappyFlower 52  FakeLeesWaffle 44  FakeMango 46  FakeMerchantsRug 30  FakeOrichalcum 52  FakeSneckoEye 34  FakeStrikeDummy 44
+FakeVenerableTeaSet 48  FencingManual 60  FestivePopper 58  Fiddle 66  FishingRod 60  FrozenEgg 62  FuneraryMask 60  FurCoat 72  GalacticDust 56
+GamblingChip 66  GamePiece 62  GhostSeed 52  Girya 64  GlassEye 63  Glitter 57  GnarledHammer 62  GoldPlatedCables 64  GoldenCompass 48
+GoldenPearl 62  Gorget 66  GremlinHorn 66  HappyFlower 64  HeftyTablet 66  HelicalDart 62  HistoryCourse 68  HornCleat 64  IceCream 76
+IntimidatingHelmet 58  IronClub 68  IvoryTile 60  JeweledMask 66  JewelryBox 72  JossPaper 58  JuzuBracelet 42  Kaleidoscope 57  Kifuda 62  Kunai 66
+Kusarigama 62  Lantern 68  LargeCapsule 67  LastingCandy 54  LavaLamp 50  LavaRock 66  LeadPaperweight 60  LeafyPoultice 56  LeesWaffle 60
+LetterOpener 56  LizardTail 72  LoomingFruit 66  LordsParasol 63  LostCoffer 60  LuckyFysh 54  LunarPastry 62  Mango 60  MassiveScroll 55  MawBank 54
+MealTicket 46  MeatCleaver 55  MeatOnTheBone 62  MembershipCard 60  MercuryHourglass 62  MightyWings 54  MiniRegent 66  MiniatureCannon 62
+MiniatureTent 64  MoltenEgg 62  MrStruggles 64  MummifiedHand 66  MusicBox 65  MysticLighter 54  NeowsBones 66  NeowsSacrifice 52  NeowsTalisman 58
+NeowsTorment 60  NewLeaf 56  NinjaScroll 64  Nunchaku 62  NutritiousOyster 58  NutritiousSoup 63  ObsidianVice 56  OddlySmoothStone 66  OldCoin 58
+OrangeDough 60  Orichalcum 64  OrnamentalFan 60  Orrery 62  PaelsBlood 76  PaelsClaw 62  PaelsEye 68  PaelsFlesh 76  PaelsGrowth 62  PaelsHorn 61
+PaelsLegion 66  PaelsTears 63  PaelsTooth 70  PaelsWing 60  PandorasBox 72  Pantograph 54  PaperKrane 58  PaperPhrog 62  ParryingShield 62  Pear 56
+PenNib 62  Permafrost 54  PetrifiedToad 60  PhialHolster 58  PhilosophersStone 74  Planisphere 54  Pocketwatch 64  Pomander 57  PotionBelt 54
+PowerCell 64  PrayerWheel 58  PrecariousShears 62  PreciseScissors 60  PreservedFog 64  PrismaticGem 76  PumpkinCandle 64  PunchDagger 58
+RadiantPearl 67  RainbowRing 66  RazorTooth 64  RedMask 62  RedSkull 56  RegalPillow 54  Regalite 58  ReptileTrinket 54  RingingTriangle 56
+RippleBasin 52  RoyalPoison 30  RoyalStamp 60  RuinedHelmet 60  RunicCapacitor 62  RunicPyramid 80  Sai 76  SandCastle 72  ScreamingFlagon 56
+ScrollBoxes 62  SeaGlass 61  SealOfGold 70  SelfFormingClay 60  SereTalon 57  Shovel 60  Shuriken 66  SignetRing 65  SilkenTress 56  SilverCrucible 66
+SlingOfCourage 56  SmallCapsule 62  SneckoEye 75  SneckoSkull 62  Sozu 78  SparklingRouge 64  SpikedGauntlets 75  StoneCalendar 56  StoneCracker 56
+StoneHumidifier 56  Storybook 62  Strawberry 52  StrikeDummy 58  SturdyClamp 66  SwordOfJade 72  SwordOfStone 56  SymbioticVirus 60  TanxsWhistle 63
+TeaOfDiscourtesy 36  TheAbacus 56  TheBoot 46  TheCourier 58  ThrowingAxe 66  Thumbscrew 58  Tingsha 56  TinyMailbox 56  ToastyMittens 67  Toolbox 60
+TouchOfOrobas 73  ToughBandages 58  ToxicEgg 64  ToyBox 62  TriBoomerang 62  TungstenRod 72  TuningFork 58  TwistedFunnel 64  UnceasingTop 60
+UndyingSigil 58  UnsettlingLamp 58  Vajra 66  Vambrace 60  VelvetChoker 72  VenerableTeaSet 60  VeryHotCocoa 72  VexingPuzzlebox 62
+VitruvianMinion 54  WarHammer 59  WarPaint 56  Whetstone 58  WhisperingEarring 73  WhiteBeastStatue 58  WhiteStar 62  WhittlingKnife 56  WingCharm 54
+WingedBoots 52  WongoCustomerAppreciationBadge 30  WongosMysteryTicket 58  Wuppy 60  YummyCookie 68

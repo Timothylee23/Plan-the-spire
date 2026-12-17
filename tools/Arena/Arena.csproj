@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!-- Replays real decks against bosses without the game, to tune the planner. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net9.0</TargetFramework>
+        <Optimize>true</Optimize>
+        <ServerGarbageCollection>true</ServerGarbageCollection>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../../src/Combat/Model.cs;../../src/Combat/Engine.cs;../../src/Combat/Planner.cs;../../src/Combat/Lookahead.cs;../../src/Combat/DeckLab.cs"/>
+    </ItemGroup>
+</Project>

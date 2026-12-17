@@ -1,0 +1,12 @@
+{
+  "id": "SpireCoachSelfPlay",
+  "name": "Spire Coach self-play (dev tool)",
+  "author": "Timothylee23",
+  "description": "Plays runs by following Spire Coach, to test its advice. Does nothing unless the game is started with --coach-selfplay.",
+  "version": "v0.1.0",
+  "min_game_version": "0.115.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [{ "id": "SpireCoach", "min_version": "0.1.0" }],
+  "affects_gameplay": true
+}

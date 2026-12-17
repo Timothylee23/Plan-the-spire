@@ -1,0 +1,332 @@
+# Card strength, 0-100, on its own merits (50 = average pick, 60 = good, 70 = great, 80+ = take almost always).
+# Only cards whose strength can't be worked out from their numbers are listed; the rest are scored from their effects.
+# "wants" lists what the deck should already have for the card to be good. These are judgment calls: edit freely.
+# Format: CardClassName rating [wants: tag,tag]
+# Tags: poison shiv orb strength exhaust selfdamage block vulnerable doom summon forge stars arrow stretch discard strike attacks skills draw
+
+# Ironclad
+Aggression 62 wants: attacks
+Armaments 58
+AshenStrike 56 wants: exhaust
+Barricade 62 wants: block
+BattleTrance 74
+Bloodletting 66
+BodySlam 54 wants: block
+Brand 72
+Bully 55 wants: vulnerable
+BurningPact 68
+Colossus 66 wants: vulnerable
+Conflagration 60 wants: attacks
+Corruption 80 wants: skills
+CrimsonMantle 66
+Cruelty 60 wants: vulnerable
+DarkEmbrace 68 wants: exhaust
+DemonForm 70
+Dismantle 58 wants: vulnerable
+Dominate 60 wants: vulnerable
+DrumOfBattle 60
+ExpectAFight 56 wants: attacks
+Feed 76
+FeelNoPain 68 wants: exhaust
+FiendFire 72
+FlameBarrier 64
+ForgottenRitual 58 wants: exhaust
+Havoc 48
+Headbutt 60
+Hellraiser 58 wants: strike
+Impervious 80
+InfernalBlade 52
+Inferno 64 wants: selfdamage
+Inflame 70
+Juggernaut 60 wants: block
+Juggling 54 wants: attacks
+Midnight 45 wants: exhaust
+Offering 88
+OneTwoPunch 62 wants: attacks
+PactsEnd 62 wants: exhaust
+PerfectedStrike 52 wants: strike
+PrimalForce 60 wants: attacks
+Pyre 68
+Rage 56 wants: attacks
+Rupture 60 wants: selfdamage
+SecondWind 62
+Spite 56 wants: selfdamage
+Stampede 60 wants: attacks
+Stoke 56
+Stomp 56 wants: attacks
+StoneArmor 64
+Tank 35
+TearAsunder 58 wants: selfdamage
+Thrash 60
+TrueGrit 60
+Unmovable 68 wants: block
+Vicious 62 wants: vulnerable
+Whirlwind 62
+
+# Silent
+Abrasive 66 wants: discard
+Accelerant 60 wants: poison
+Accuracy 62 wants: shiv
+Acrobatics 72
+Adrenaline 88
+Afterimage 78
+Backflip 66
+Backstab 66
+BladeDance 66
+BladeOfInk 60 wants: shiv
+Blur 60
+BubbleBubble 54 wants: poison
+BulletTime 60
+Burst 66 wants: skills
+CalculatedGamble 66
+CloakAndDagger 66
+CorrosiveWave 62 wants: draw
+DaggerThrow 64
+EchoingSlash 64
+Envenom 58 wants: shiv
+EscapePlan 60
+Expertise 62
+FanOfKnives 70 wants: shiv
+Finisher 52 wants: shiv
+Footwork 78
+GrandFinale 40
+HiddenDaggers 60 wants: shiv
+InfiniteBlades 60
+KnifeTrap 54 wants: shiv
+LegSweep 68
+Malaise 76
+MasterPlanner 60 wants: skills
+MementoMori 54 wants: discard
+Mirage 54 wants: poison
+Murder 58 wants: draw
+Nightmare 62
+NoxiousFumes 72
+PhantomBlades 58 wants: shiv
+PiercingWail 66
+Prepared 60 wants: discard
+Reflex 58 wants: discard
+SerpentForm 68
+ShadowStep 56
+Shadowmeld 60 wants: block
+Sneaky 58
+Speedster 58 wants: draw
+StormOfSteel 58 wants: shiv
+Tactician 58 wants: discard
+TheHunt 68
+ToolsOfTheTrade 72
+Tracking 58
+WellLaidPlans 64
+WraithForm 86
+
+# Defect
+AllForOne 62
+Barrage 54 wants: orb
+BiasedCognition 80 wants: orb
+Buffer 70
+Capacitor 58 wants: orb
+Chill 62
+Claw 48
+CompileDriver 62 wants: orb
+ConsumingShadow 58 wants: orb
+Coolant 56 wants: orb
+Coolheaded 72
+CreativeAi 62
+Darkness 60
+Defragment 80 wants: orb
+DoubleEnergy 62
+Dualcast 48
+EchoForm 80
+Feral 58
+FlakCannon 50
+Fusion 62
+GeneticAlgorithm 66
+Glacier 76
+Hailstorm 60 wants: orb
+Hologram 64
+Hotfix 60 wants: orb
+Ignition 56
+Iteration 58
+Loop 62 wants: orb
+MachineLearning 70
+Modded 62 wants: orb
+MultiCast 62 wants: orb
+Quadcast 66 wants: orb
+Rainbow 64
+Reboot 56
+Scavenge 60
+Scrape 58
+Shatter 56 wants: orb
+SignalBoost 58
+Skim 66
+Smokestack 54
+Spinner 60 wants: orb
+Storm 60
+Subroutine 58
+Supercritical 70
+Synchronize 58 wants: orb
+Tempest 56
+Thunder 56 wants: orb
+TrashToTreasure 54
+Turbo 64
+Voltaic 58 wants: orb
+WhiteNoise 56
+
+# Necrobinder
+BansheesCry 58
+BorrowedTime 62
+Calcify 58 wants: summon
+CallOfTheVoid 56
+CaptureSpirit 64
+Countdown 66
+DanseMacabre 60
+Deathbringer 66
+Debilitate 58 wants: vulnerable
+Demesne 70
+DevourLife 60
+Dirge 60
+Eidolon 58
+EndOfDays 64 wants: doom
+Fetch 58 wants: summon
+Flatten 54 wants: summon
+ForbiddenGrimoire 60
+Friendship 62
+GlimpseBeyond 64
+GraveWarden 66
+Hang 58
+Haunt 60
+Lethality 60
+Misery 56
+NecroMastery 66 wants: summon
+Neurosurge 68
+NoEscape 60 wants: doom
+Oblivion 58 wants: doom
+Pagestorm 58
+Protector 66 wants: summon
+Reanimate 66
+ReaperForm 66
+Sacrifice 54 wants: summon
+Seance 56
+SentryMode 64
+SharedFate 70
+Shroud 62 wants: doom
+SicEm 56 wants: summon
+SleightOfFlesh 60
+SoulStorm 60
+Soulbound 54
+SpiritOfAsh 56
+Squeeze 58 wants: summon
+TimesUp 58 wants: doom
+Transfigure 58
+Undeath 64
+Underworld 58
+Wisp 62
+
+# Regent
+Alignment 58 wants: stars
+Arsenal 58
+BeatIntoShape 58 wants: forge
+Begone 52
+BigBang 72
+BlackHole 64 wants: stars
+BundleOfJoy 56
+Charge 54
+ChildOfTheStars 66 wants: stars
+Conqueror 56 wants: forge
+Convergence 64
+DecisionsDecisions 58
+ForegoneConclusion 58
+Furnace 64
+Genesis 74
+Glimmer 64
+Glow 64
+Guards 54
+HammerTime 35
+HiddenCache 64
+IAmInvincible 66
+Largesse 40
+MakeItSo 60 wants: skills
+MonarchsGaze 62
+Monologue 58
+Orbit 60
+PaleBlueDot 60
+Parry 60 wants: forge
+PillarOfCreation 58
+Prophesize 66 wants: stars
+Quasar 56
+Reflect 62
+Royalties 50
+SeekingEdge 64 wants: forge
+SpectrumShift 60
+SwordSage 62 wants: forge
+Terraforming 58
+TheSealedThrone 78
+TheSmith 66
+Tutor 58
+Tyranny 68
+VoidForm 72
+
+# Fool
+AllIsWell 58
+Archery 62 wants: arrow
+BlotOutTheSky 56
+Brace 54 wants: arrow
+Compost 56
+CoveringFire 60 wants: arrow
+Ecstasy 60
+Encore 70
+Ennui 56
+ExplosiveArrows 60 wants: arrow
+HiddenRoots 58
+Honing 58 wants: arrow
+KiRest 58
+KiVerse 58
+LostLute 66
+Lullaby 58
+Motif 60
+MythicForm 66
+Optimism 56
+Quiver 64 wants: arrow
+Recall 56 wants: arrow
+Rummage 62
+SerratedArrows 58 wants: arrow
+ShowOff 56 wants: arrow
+Simpleton 56
+SongPath 58
+SteadyCadence 58
+Tune 58
+WahSymphony 60
+Yah 60
+
+# Colorless and event
+Alchemize 64
+Apotheosis 92
+Automation 56
+BeatDown 62
+Calamity 58
+DarkShackles 60
+Discovery 56
+EternalArmor 70
+Fasten 48
+Finesse 66
+FlashOfSteel 66
+GoldAxe 54
+HiddenGem 58
+JackOfAllTrades 56
+MasterOfStrategy 82
+Mayhem 64
+MindBlast 50
+Nostalgia 54
+Panache 56
+PanicButton 60
+PrepTime 58
+Production 66
+Purity 56
+RollingBoulder 60
+Scrawl 66
+SecretTechnique 60
+SecretWeapon 60
+Splash 54
+Stratagem 56
+TheBomb 60
+TheGambit 45
+ThinkingAhead 62

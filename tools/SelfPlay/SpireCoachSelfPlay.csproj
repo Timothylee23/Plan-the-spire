@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk" InitialTargets="CheckDependencyPaths">
+    <!-- Finds the Slay the Spire 2 install (Sts2DataDir, ModsPath). -->
+    <Import Project="../../Sts2PathDiscovery.props"/>
+
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AssemblyName>SpireCoachSelfPlay</AssemblyName>
+        <RootNamespace>SpireCoach.SelfPlay</RootNamespace>
+        <!-- Mods are built for any CPU; the game is x64. -->
+        <NoWarn>$(NoWarn);MSB3270</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+    </ItemGroup>
+
+    <!-- The game's own copies are loaded at runtime, so don't ship them. -->
+    <ItemGroup>
+        <Reference Include="0Harmony">
+            <HintPath>$(Sts2DataDir)/0Harmony.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="SpireCoach">
+            <HintPath>../../bin/Release/net9.0/SpireCoach.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="sts2">
+            <HintPath>$(Sts2DataDir)/sts2.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="GodotSharp">
+            <HintPath>$(Sts2DataDir)/GodotSharp.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+
+    <Target Name="CheckDependencyPaths">
+        <Error Text="Slay the Spire 2 data not found at '$(Sts2DataDir)'. Set Sts2Path in Sts2PathDiscovery.props."
+               Condition="'$(Sts2DataDir)' == '' or !Exists('$(Sts2DataDir)')"/>
+    </Target>
+
+    <!-- Every build installs the mod into the game's mods folder. -->
+    <Target Name="CopyToModsFolderOnBuild" AfterTargets="PostBuildEvent" Condition="'$(NoInstall)' != 'true'">
+        <Message Text="Installing SpireCoach to $(ModsPath)SpireCoachSelfPlay/" Importance="high"/>
+        <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb;SpireCoachSelfPlay.json"
+              DestinationFolder="$(ModsPath)SpireCoachSelfPlay/"/>
+    </Target>
+</Project>
