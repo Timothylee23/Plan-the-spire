@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Relics;
@@ -67,6 +68,30 @@ public static class Advisors
 
     // ---- Picking one of several cards -------------------------------------------------------
 
+    // Switch for A/B tests (tools/SelfPlay); on in the coach.
+    public static bool FollowStrongSkips = true;
+
+    // How often strong players skip this whole offer: each card's pick rate is how often it is taken when offered,
+    // so what is left is a skip. They skip about 35% of offers (31% in Act 1); the bots skipped 21% (10% in Act 1),
+    // mostly offers that strong players nearly always pass. The skip line rises for those and drops a little otherwise.
+    private static float StrongSkipShift(IEnumerable<CardModel> offered, Player player)
+    {
+        if (!FollowStrongSkips)
+        {
+            return 0;
+        }
+        float taken = 0;
+        foreach (CardModel card in offered)
+        {
+            if (Knowledge.CardPickRate(player.Character.Id.Entry, card.Id.Entry, player.RunState.CurrentActIndex + 1) is not { } rate)
+            {
+                return 0; // unknown card: no opinion
+            }
+            taken += rate;
+        }
+        return 25 * (Math.Max(0, 1 - taken) - 0.3f);
+    }
+
     public static Advice CardReward(Control screen, Player player, bool canSkip)
     {
         Deck deck = new(player);
@@ -88,7 +113,7 @@ public static class Advisors
         {
             a.Title = "Card reward (testing cards...)";
         }
-        float bar = deck.SkipLine;
+        float bar = deck.SkipLine + StrongSkipShift(cards.Select(c => c.Score.Card), player);
         bool skip = canSkip && cards[0].Score.Score < bar;
         a.Say(skip
             ? $"{Good("Skip")} - nothing here improves your deck."
@@ -138,12 +163,42 @@ public static class Advisors
 
     private static readonly Dictionary<string, float> RelicScores = Knowledge.LoadRelics();
 
+    // Switches for A/B tests (tools/SelfPlay); both on in the coach.
+    public static bool EnergyFloors = true, ShopSpending = true;
+
     public static float RelicScore(RelicModel relic, Player player)
     {
         if (Knowledge.RelicPickRate(player.Character.Id.Entry, relic.Id.Entry) is { } taken)
         {
-            return 40 + 50 * taken;
+            return Math.Max(40 + 50 * taken, EnergyRelicFloor(relic, player));
         }
+        return Math.Max(PlainRelicScore(relic, player), EnergyRelicFloor(relic, player));
+    }
+
+    // One more energy every turn wins runs: in the bots' Ascension 10 runs, decks that reached the last bosses with
+    // 4 or more energy beat both 26% of the time, with 3 energy 6%. Pick rates alone often pass these relics up,
+    // so an energy relic scores at least this much, less what its drawback costs this deck.
+    private static float EnergyRelicFloor(RelicModel relic, Player player)
+    {
+        if (!EnergyFloors)
+        {
+            return 0;
+        }
+        List<CardModel> cards = player.Deck.Cards.ToList();
+        float floor = relic.GetType().Name switch
+        {
+            "PrismaticGem" or "BlessedAntler" or "WhisperingEarring" or "Sozu" or "PhilosophersStone" or "BloodSoakedRose" => 80,
+            "PaelsFlesh" => 74, // only from the third turn
+            "Ectoplasm" => player.RunState.CurrentActIndex >= 2 ? 80 : player.RunState.CurrentActIndex == 1 ? 74 : 64, // no more gold
+            "VelvetChoker" => cards.Count(c => !c.EnergyCost.CostsX && c.EnergyCost.Canonical <= 0) >= 6 ? 0 : 76, // six cards a turn
+            "SpikedGauntlets" => 78 - 4 * cards.Count(c => c.Type == CardType.Power), // powers cost more
+            _ => 0, // Pumpkin Candle's energy runs out
+        };
+        return floor <= 0 ? 0 : floor - Math.Max(0, player.MaxEnergy - 3) * 8; // the fifth energy helps less than the fourth
+    }
+
+    private static float PlainRelicScore(RelicModel relic, Player player)
+    {
         float score = RelicScores.GetValueOrDefault(relic.GetType().Name, relic.Rarity switch
         {
             RelicRarity.Rare => 62, RelicRarity.Ancient => 64, RelicRarity.Uncommon => 57, RelicRarity.Shop => 56, RelicRarity.Event => 52, _ => 53
@@ -193,6 +248,10 @@ public static class Advisors
         {
             return a;
         }
+        // Gold is only good for shops. With no shop left before the act's boss it waits for the next act,
+        // and after the last act's last shop it is worth nothing at all.
+        bool lastShop = ShopSpending && !ShopAhead(player.RunState.CurrentMapPoint);
+        bool lastEver = lastShop && player.RunState.CurrentActIndex >= 2;
         foreach (MerchantEntry entry in stock.AllEntries.Where(e => e.IsStocked))
         {
             switch (entry)
@@ -204,14 +263,15 @@ public static class Advisors
                 case MerchantRelicEntry { Model: { } relic }:
                     offers.Add((entry, relic.Title.GetFormattedText(), RelicScore(relic, player) + 6, "relic"));
                     break;
-                case MerchantPotionEntry { Model: { } potion } when player.HasOpenPotionSlots:
-                    offers.Add((entry, potion.Title.GetFormattedText(), 50 + (HpShare(player) < 0.5f ? 8 : 0), "potion"));
+                case MerchantPotionEntry { Model: { } potion } when player.HasOpenPotionSlots && !player.Relics.Any(r => r.GetType().Name == "Sozu"):
+                    // Bots that never bought potions died with 179 gold left on average: a potion makes the next elite or boss safer.
+                    offers.Add((entry, potion.Title.GetFormattedText(), (ShopSpending ? 60 : 50) + (HpShare(player) < 0.5f ? 6 : 0) + (lastShop ? 6 : 0), "potion"));
                     break;
                 case MerchantCardRemovalEntry:
                     CardModel? worst = CardChoice.Rank("TO_REMOVE", deck.Cards, player).FirstOrDefault();
                     if (worst != null)
                     {
-                        offers.Add((entry, $"Remove {worst.Title}", Math.Min(88, deck.RemovalValue(worst) - 5), "thinner deck"));
+                        offers.Add((entry, $"Remove {worst.Title}", Math.Min(90, deck.RemovalValue(worst)), "thinner deck"));
                     }
                     break;
             }
@@ -221,7 +281,7 @@ public static class Advisors
         if (CardTest.Adding(player, cards) is { } gains)
         {
             offers = offers.Select(o => o.Entry is MerchantCardEntry { CreationResult.Card: { } card }
-                ? (o.Entry, o.Name, Math.Clamp(o.Score + CardTest.Change(gains[cards.IndexOf(card)]), 1, 99), o.Why) : o).ToList();
+                ? (o.Entry, o.Name, Math.Clamp(o.Score + CardTest.Change(gains[cards.IndexOf(card)], card), 1, 99), o.Why) : o).ToList();
         }
         if (player.Potions.FirstOrDefault(p => p.GetType().Name == "FoulPotion") is { } foul)
         {
@@ -229,10 +289,13 @@ public static class Advisors
         }
         // Strongest first, as long as the gold lasts. Cheaper things need a little less to be worth it.
         int gold = player.Gold;
+        int slots = player.PotionSlots.Count(p => p == null);
+        float bar = lastEver ? 35 : lastShop ? 56 : 60;
         List<(MerchantEntry Entry, string Name, float Score, string Why)> buy = new();
-        foreach (var offer in offers.OrderByDescending(o => o.Score - o.Entry.Cost * 0.04f))
+        foreach (var offer in offers.OrderByDescending(o => o.Score - o.Entry.Cost * (lastEver ? 0 : 0.04f)))
         {
-            if (offer.Entry.Cost <= gold && offer.Score >= 60)
+            // Cards keep the usual bar whatever the gold: a weak card makes the deck worse ("don't be a hoarder").
+            if (offer.Entry.Cost <= gold && offer.Score >= (offer.Entry is MerchantCardEntry ? 60 : bar) && (offer.Entry is not MerchantPotionEntry || slots-- > 0))
             {
                 buy.Add(offer);
                 gold -= offer.Entry.Cost;
@@ -257,6 +320,34 @@ public static class Advisors
             a.Say(Dim($"Out of reach: {tooExpensive.Name} ({tooExpensive.Entry.Cost}g)"));
         }
         return a;
+    }
+
+    // Whether a shop can still be reached before the act's boss.
+    private static bool ShopAhead(MapPoint? here)
+    {
+        if (here == null)
+        {
+            return true;
+        }
+        HashSet<MapPoint> seen = new();
+        Stack<MapPoint> todo = new(here.Children);
+        while (todo.Count > 0)
+        {
+            MapPoint p = todo.Pop();
+            if (!seen.Add(p))
+            {
+                continue;
+            }
+            if (p.PointType == MapPointType.Shop)
+            {
+                return true;
+            }
+            foreach (MapPoint c in p.Children)
+            {
+                todo.Push(c);
+            }
+        }
+        return false;
     }
 
     // ---- Rest site -----------------------------------------------------------------------------
@@ -411,7 +502,7 @@ public static class Advisors
     private static float EstimateCosts(Player player, Deck deck)
     {
         float[]? dangers = CardTest.Dangers(player);
-        (float hallway, float elite, float usual) = deck.Act switch { 1 => (0.05f, 0.26f, 0.65f), 2 => (0.1f, 0.48f, 0.74f), _ => (0.12f, 0.4f, 0.92f) };
+        (float hallway, float elite, float usual) = deck.Act switch { 1 => (0.05f, 0.26f, 0.65f), 2 => (0.1f, 0.4f, 0.74f), _ => (0.12f, 0.4f, 0.92f) };
         if (dangers != null)
         {
             elite *= Math.Clamp(dangers[1] / usual, 0.4f, 1.4f);
@@ -454,7 +545,7 @@ public static class Advisors
             case MapPointType.RestSite:
                 return memo[(p, hp, gold)] = BestRest(p, hp, gold, deck, player, memo);
             case MapPointType.Boss:
-                score = hp * 0.6f; // healthier at the boss wins more often
+                score = hp * 0.45f; // healthier at the boss wins more often
                 break;
             case MapPointType.Shop:
                 score = gold >= 4 ? 7 : gold >= 2 ? 4 : 1;
@@ -496,7 +587,7 @@ public static class Advisors
         return new Route(1 + Math.Max(heal, upgrade), points);
     }
 
-    private const float UpgradeWorth = 6f;
+    private const float UpgradeWorth = 10f;
 
     // ---- Events --------------------------------------------------------------------------------
 

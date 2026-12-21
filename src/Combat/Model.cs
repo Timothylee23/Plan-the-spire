@@ -57,6 +57,8 @@ public sealed class Playable
     // The game highlights it in gold: its bonus condition is met right now.
     public bool Boosted;
     public bool NeedsOsty;
+    // Unleash and Protector hit for Osty's HP on top: the HP Osty had when the card was read (0 outside a fight).
+    public int OstyRead;
     // Burn-style cards: what it costs you to still hold this at the end of the turn.
     public int HeldDamage, HeldHpLoss;
     public bool Retain, Ethereal;
@@ -176,10 +178,12 @@ public sealed class Snapshot
     public float ShivDamage = 4;
     public int Act = 1;
     public bool Boss, Elite;
+    // Another boss follows right after this fight, without healing.
+    public bool MoreToCome;
     // Where you are (OVERGROWTH, HIVE...), for practice fights against its elites.
     public string Zone = "";
     // The boss the map shows for this act, for practice fights.
-    public string NextBoss = "";
+    public string NextBoss = "", SecondBoss = "";
     // Lasting effects (see Engine.cs). Those already in force when the fight was read are included.
     public float[] Engine = new float[(int)Lasting.Count];
     // Cards already played this turn, Doom on you, and Forge not yet in the Sovereign Blade's number.
@@ -187,6 +191,12 @@ public sealed class Snapshot
     public float Forged;
     public List<Enemy> Enemies = new();
     public bool PotionsFull;
+    // Potions used this turn.
+    public int PotionsDrunk;
+    public Charms Charms = new();
+    public Charms.Counters Count;
+    // What relics do to every enemy at the start of a practice fight.
+    public int StartVulnerable, StartWeak, StartDamage;
     public List<Playable> Cards = new();
 }
 

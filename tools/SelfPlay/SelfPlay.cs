@@ -72,6 +72,19 @@ public static class SelfPlay
         {
             CardTest.Weight = float.Parse(weight, System.Globalization.CultureInfo.InvariantCulture);
         }
+        // For A/B tests of the same seeds: switch off a change.
+        Advisors.EnergyFloors = Arg("coach-noenergy") == null;
+        Advisors.ShopSpending = Arg("coach-oldshop") == null;
+        Deck.MorePowers = Arg("coach-oldscaling") == null;
+        Advisors.FollowStrongSkips = Arg("coach-oldskips") == null;
+        if (Arg("coach-ms") is { } ms)
+        {
+            Planner.TimeLimitMs = int.Parse(ms);
+        }
+        if (Arg("coach-finalprice") is { } final)
+        {
+            Planner.FinalPrice = float.Parse(final, System.Globalization.CultureInfo.InvariantCulture);
+        }
         if (Arg("coach-hpprice") is { } price)
         {
             Planner.Normal.Hp = Planner.AtBoss.Hp = float.Parse(price, System.Globalization.CultureInfo.InvariantCulture);
@@ -177,6 +190,59 @@ public static class SelfPlay
         }
     }
 
+    // ---- Exams ---------------------------------------------------------------------------------
+
+    // --coach-exam=<file>: gives the player the inventory in the file and fights its final bosses, to judge the fighting
+    // apart from the deck building. The file is {"bosses": ["QUEEN_BOSS", ...], "player": <a player as in a save file>}.
+    [HarmonyPatch(typeof(AutoSlayer), "HandleRoomAsync")]
+    private static class ExamPatch
+    {
+        private static bool Prefix(CancellationToken ct, ref Task __result)
+        {
+            if (Arg("coach-exam") is not { } file)
+            {
+                return true;
+            }
+            __result = Exam(file, ct);
+            return false;
+        }
+    }
+
+    private static async Task Exam(string file, CancellationToken ct)
+    {
+        try
+        {
+            using System.Text.Json.JsonDocument exam = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+            await WaitHelper.Until(() => NEventRoom.Instance != null, ct, TimeSpan.FromSeconds(28), "The run did not start");
+            await Task.Delay(1500, ct);
+            Player me = Me;
+            MegaCrit.Sts2.Core.Saves.Runs.SerializablePlayer player = System.Text.Json.JsonSerializer.Deserialize(exam.RootElement.GetProperty("player").GetRawText(), MegaCrit.Sts2.Core.Saves.JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializablePlayer>())!;
+            MegaCrit.Sts2.Core.Saves.Runs.SerializablePlayer own = me.ToSerializable();
+            player.NetId = own.NetId;
+            player.Rng = own.Rng;
+            player.Odds = own.Odds;
+            player.RelicGrabBag = own.RelicGrabBag;
+            player.ExtraFields = own.ExtraFields;
+            player.UnlockState = own.UnlockState;
+            ((RunState)me.RunState).CurrentActIndex = 2;
+            me.SyncWithSerializedPlayer(player);
+            foreach (System.Text.Json.JsonElement boss in exam.RootElement.GetProperty("bosses").EnumerateArray())
+            {
+                EncounterModel encounter = ModelDb.AllEncounters.First(e => e.Id.Entry == boss.GetString());
+                SnapshotBuilder.BossAhead = boss.GetString() == exam.RootElement.GetProperty("bosses")[0].GetString();
+                await RunManager.Instance.EnterRoomDebug(encounter.RoomType, model: encounter.ToMutable(), showTransition: false);
+                await Fight(new Rng(1), ct);
+                Log($"EXAM won {boss.GetString()} with {me.Creature.CurrentHp}/{me.Creature.MaxHp}");
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log($"EXAM failed {e}");
+        }
+        ((SceneTree)Godot.Engine.GetMainLoop()).Quit();
+        await Task.Delay(-1, ct);
+    }
+
     // ---- Fights --------------------------------------------------------------------------------
 
     [HarmonyPatch(typeof(CombatRoomHandler), "PlayCombatAsync")]
@@ -198,16 +264,16 @@ public static class SelfPlay
         string foes = string.Join("+", me.Creature.CombatState!.Enemies.Select(e => e.Monster!.Id.Entry));
         if (FollowCoach && me.RunState.CurrentRoom?.RoomType == MegaCrit.Sts2.Core.Rooms.RoomType.Boss)
         {
-            CardTest.Wait();
+            Think();
             CardTest.BossOdds(me);
-            CardTest.Wait();
+            Think();
             Log($"ODDS {CardTest.BossOdds(me):0.00} {foes}");
         }
         else if (FollowCoach && me.RunState.CurrentRoom?.RoomType == MegaCrit.Sts2.Core.Rooms.RoomType.Elite)
         {
-            CardTest.Wait();
+            Think();
             CardTest.Dangers(me);
-            CardTest.Wait();
+            Think();
             Log($"DANGER {CardTest.Dangers(me)?[1]:0.00} {foes}");
         }
         if (FollowCoach && _log.Length > 0 && me.RunState.CurrentRoom?.RoomType is MegaCrit.Sts2.Core.Rooms.RoomType.Elite or MegaCrit.Sts2.Core.Rooms.RoomType.Boss)
@@ -255,6 +321,17 @@ public static class SelfPlay
         }
     }
 
+    // Waits for the coach's practice fights, telling the game's watchdog that the bot isn't stuck.
+    private static void Think()
+    {
+        for (int i = 0; i < 40 && CardTest.Running; i++)
+        {
+            Watchdog.Current?.Reset("Coach thinking");
+            CardTest.Wait(2000);
+        }
+        Watchdog.Current?.Reset("Coach done");
+    }
+
     private static bool Busy(Player me) =>
         CombatManager.Instance.IsExecutingCardOrPotionEffect(me) || !RunManager.Instance.ActionQueueSet.IsEmpty;
 
@@ -272,7 +349,7 @@ public static class SelfPlay
             SnapshotBuilder.Result at = SnapshotBuilder.Build(me)!;
             double read = clock.Elapsed.TotalMilliseconds;
             Plan plan = await Task.Run(() => Planner.Solve(at.Snapshot), ct);
-            Log($"TIME read={read:0.0} plan={clock.Elapsed.TotalMilliseconds - read:0}");
+            Log($"TIME read={read:0.0} plan={clock.Elapsed.TotalMilliseconds - read:0} rounds={Planner.LastRounds}");
             if (played == 0)
             {
                 Log($"PLAN t{turn} e{at.Snapshot.Energy} hp{at.Snapshot.Hp}: {string.Join(", ", plan.Steps.Select(s => s.Card.Name))} | deal {plan.DamageDealt} lose {plan.HpLoss}/{plan.HpLossIfNothing}{(plan.Lethal ? " LETHAL" : "")}");
@@ -419,7 +496,7 @@ public static class SelfPlay
             for (int i = 0; i < 3; i++)
             {
                 Coach.GetAdvice();
-                CardTest.Wait();
+                Think();
             }
             NMapPoint? pick = Pick<NMapPoint>();
             if (pick is { IsEnabled: true })
@@ -441,7 +518,7 @@ public static class SelfPlay
                 for (int i = 0; i < 3; i++) // one test can lead to the next
                 {
                     Coach.GetAdvice();
-                    CardTest.Wait();
+                    Think();
                 }
             }
             if (FollowCoach && button is NRestSiteButton && Pick<NRestSiteButton>() is { } pick)
@@ -452,7 +529,7 @@ public static class SelfPlay
             }
             else if (FollowCoach && button is NEventOptionButton { Option.IsProceed: false } && Pick<NEventOptionButton>() is { Option.IsProceed: false } option)
             {
-                Log($"EVENT {option.Event.Id.Entry}: {option.Option.Title.GetFormattedText()}");
+                Log($"EVENT {option.Event.Id.Entry}: {option.Option.Title.GetFormattedText()} | offered " + string.Join(" / ", Advisors.FindAll<NEventOptionButton>(option.GetTree().Root).Where(b => b.IsVisibleInTree() && b.Option is { IsLocked: false }).Select(b => b.Option.Title.GetFormattedText())));
                 button = option;
             }
             else if (FollowCoach && NOverlayStack.Instance?.Peek() is NChooseARelicSelection && Pick<NRelic>() is { } relic)
@@ -508,7 +585,7 @@ public static class SelfPlay
             for (int test = 0; test < 3; test++)
             {
                 Coach.GetAdvice(); // starts the card tests one after the other
-                CardTest.Wait();
+                Think();
             }
             if (Pick<NMerchantSlot>() is not { } slot)
             {
@@ -533,6 +610,26 @@ public static class SelfPlay
     // AutoSlay answers "choose a card" prompts itself, at random. Answer them like the coach.
     private static string _prompt = "";
 
+    // AutoSlay gives a shop two minutes; the coach's card tests between purchases can take longer under load.
+    [HarmonyPatch(typeof(ShopRoomHandler), nameof(ShopRoomHandler.Timeout), MethodType.Getter)]
+    private static class ShopTimePatch
+    {
+        private static void Postfix(ref TimeSpan __result) => __result = TimeSpan.FromMinutes(10);
+    }
+
+    // A whole run gets 25 minutes; with the coach thinking on a busy machine, good runs need longer.
+    [HarmonyPatch(typeof(WaitHelper), nameof(WaitHelper.WithTimeout))]
+    private static class RunTimePatch
+    {
+        private static void Prefix(ref TimeSpan timeout)
+        {
+            if (timeout == AutoSlayConfig.runTimeout)
+            {
+                timeout = TimeSpan.FromHours(3);
+            }
+        }
+    }
+
     [HarmonyPatch]
     private static class PromptPatch
     {
@@ -555,7 +652,7 @@ public static class SelfPlay
             string prompt = _prompt;
             _prompt = "";
             CardChoice.Rank(prompt, all, Me);
-            CardTest.Wait();
+            Think();
             List<CardModel> picked = CardChoice.Rank(prompt, all, Me).Take(Math.Clamp(1, minSelect, Math.Max(1, maxSelect))).ToList();
             Log($"CHOICE [{prompt}] {string.Join(", ", picked.Select(c => c.Title))} from {string.Join(", ", all.Select(c => c.Title).Distinct())}");
             __result = Task.FromResult<IEnumerable<CardModel>>(picked);

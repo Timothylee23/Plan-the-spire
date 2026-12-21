@@ -65,9 +65,17 @@ public sealed class Deck
     public float Strength => Math.Clamp((_goodAttacks * 1.2f + _goodBlocks * 0.6f + _scaling + _draw * 0.5f) / (3f + 3f * _act), 0f, 1f);
 
     // A reward has to beat this to be worth a deck slot. Bigger decks should be pickier.
-    public float SkipLine => 48f + Math.Clamp(Size - 18, 0, 16) * 0.6f;
+    // Thin decks draw their best cards more often: only take a card that clearly helps (players: "skip what doesn't fit").
+    public float SkipLine => 52f + Math.Clamp(Size - 15, 0, 16) * 0.8f;
 
     public static string Grade(float score) => score >= 80 ? "S" : score >= 70 ? "A" : score >= 59 ? "B" : score >= 47 ? "C" : "D";
+
+    // Powers and other scaling cards a deck wants by now. In the bots' Ascension 10 runs, decks with 4 or more
+    // Powers won 78% of Act 2 boss fights, with 2 or 3 Powers 54%.
+    private int ScalingWanted => !MorePowers ? (_act >= 2 ? _act : 0) : _act switch { 1 => 2, 2 => 4, _ => 5 };
+
+    // Switch for A/B tests (tools/SelfPlay): off brings back the older, smaller target.
+    public static bool MorePowers = true;
 
     public string Needs()
     {
@@ -88,7 +96,7 @@ public sealed class Deck
         {
             needs.Add("card draw");
         }
-        if (_scaling < _act)
+        if (_scaling < ScalingWanted)
         {
             needs.Add("scaling for bosses");
         }
@@ -131,9 +139,18 @@ public sealed class Deck
         {
             Add(4, "adds card draw");
         }
-        if ((card.Type == CardType.Power || s.Scales) && _scaling < _act && _act >= 2)
+        if ((card.Type == CardType.Power || s.Scales) && _scaling < ScalingWanted && floor > 4)
         {
-            Add(7, "scales for bosses");
+            // Not halved by the pick rate: test fights look one turn ahead and undervalue what pays off later.
+            if (MorePowers)
+            {
+                score += 6;
+                why.Add((6, "scales for bosses"));
+            }
+            else
+            {
+                Add(7, "scales for bosses");
+            }
         }
         else if (card.Type == CardType.Power && floor <= 4)
         {

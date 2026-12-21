@@ -18,7 +18,7 @@ public static class CardTest
     private static Task<float[]>? _last;
 
     public static bool Running => _last is { IsCompleted: false };
-    public static void Wait() => _last?.Wait(15000);
+    public static void Wait(int ms = 15000) => _last?.Wait(ms);
 
     public static float[]? Adding(Player player, IReadOnlyList<CardModel> offered)
     {
@@ -48,9 +48,17 @@ public static class CardTest
 
     public static float Change(float gain) => Math.Clamp(gain * Weight, -Most, Most);
 
-    public static CardScore Adjust(CardScore s, float gain)
+    // Test fights look one turn ahead, so they miss most of what a Power pays back over a long fight: across the
+    // bots' runs, Powers passed over with "does little in test fights" were taken by strong players about half the time.
+    public static float Change(float gain, CardModel card)
     {
         float change = Change(gain);
+        return card.Type == CardType.Power && change < 0 && Deck.MorePowers ? change * 0.4f : change;
+    }
+
+    public static CardScore Adjust(CardScore s, float gain)
+    {
+        float change = Change(gain, s.Card);
         string note = Math.Abs(change) < 4 ? "" : change > 0 ? "does well in test fights, " : "does little in test fights, ";
         return s with { Score = Math.Clamp(s.Score + change, 1, 99), Reason = note + s.Reason };
     }
@@ -86,7 +94,15 @@ public static class CardTest
             List<Playable> deck = player.Deck.Cards.Select(c => Read(c, player)).ToList();
             return () => new[] { Planner.BossOdds(me, deck, Rounds) };
         });
-        return results?[0];
+        return results == null ? null : Calibrated(results[0]);
+    }
+
+    // Practice fights are played worse than real ones: across 444 real boss fights at Ascension 10, decks won
+    // more often than practice said, about the same for every character (a shift of 0.95 in log-odds).
+    private static float Calibrated(float odds)
+    {
+        float p = Math.Clamp(odds, 0.03f, 0.97f);
+        return 1f / (1f + MathF.Exp(-(MathF.Log(p / (1 - p)) + 0.95f)));
     }
 
     // Share of max HP that hallway and elite fights cost the current deck.
@@ -94,8 +110,13 @@ public static class CardTest
     {
         Snapshot me = Describe(player);
         List<Playable> deck = player.Deck.Cards.Select(c => Read(c, player)).ToList();
-        return () => Planner.Dangers(me, deck, Rounds);
+        float scale = DangerScale(player.Character.Id.Entry);
+        return () => Planner.Dangers(me, deck, Rounds).Select(d => Math.Min(1f, d * scale)).ToArray();
     });
+
+    // Practice elites misjudge some characters more than others (833 real elite fights
+    // at Ascension 10, same in older and newer runs): Ironclad loses less than practice says, Silent more.
+    private static float DangerScale(string character) => character switch { "IRONCLAD" => 0.8f, "SILENT" => 1.15f, _ => 1f };
 
     private static string DeckKey(Player player) => $"{player.RunState.CurrentActIndex}|{player.Relics.Count()}|{string.Join(',', player.Deck.Cards.Select(Name))}";
 
@@ -180,13 +201,19 @@ public static class CardTest
         Snapshot s = new()
         {
             Hp = (int)(player.Creature.MaxHp * 0.8f), MaxHp = player.Creature.MaxHp, Energy = player.MaxEnergy, MaxEnergy = player.MaxEnergy,
-            Act = player.RunState.CurrentActIndex + 1, Zone = player.RunState.Act.Id.Entry, NextBoss = player.RunState.Act.BossEncounter.Id.Entry,
-            Stars = character == "REGENT" ? 3 : 0, OstyHp = character == "NECROBINDER" ? 5 : 0, OrbSlots = character == "DEFECT" ? 3 : 0
+            Act = player.RunState.CurrentActIndex + 1, Zone = player.RunState.Act.Id.Entry, NextBoss = player.RunState.Act.BossEncounter.Id.Entry, SecondBoss = player.RunState.Act.SecondBossEncounter?.Id.Entry ?? "",
+            Stars = character == "REGENT" ? 3 : 0, OrbSlots = character == "DEFECT" ? 3 : 0
         };
         foreach (RelicModel relic in player.Relics)
         {
             Apply(relic, player, s);
         }
+        Relics.Read(player, s, fighting: false);
+        // The first turn, which the planner starts in.
+        s.OstyHp = s.Charms.FirstSummon;
+        s.Block += s.Charms.Block;
+        s.NextDraw += s.Charms.Draw;
+        s.StrengthBonus += s.Charms.Strength;
         return s;
     }
 
@@ -199,17 +226,23 @@ public static class CardTest
             case "DiamondDiadem": s.Block += 20; break;
             case "Vajra": s.StrengthBonus += 1; break;
             case "SwordOfJade": s.StrengthBonus += 3; break;
-            case "Brimstone": s.StrengthPerTurn += 1.5f; break;
-            case "ToastyMittens": s.StrengthPerTurn += 1; break;
             case "OddlySmoothStone": s.DexterityBonus += 1; break;
             case "Akabeko": s.VigorBonus += 8; break;
             case "Gorget": s.EndTurnBlock += 4; break;
-            case "Sai": s.BlockPerTurn += 7; s.Block += 7; break;
-            case "MercuryHourglass": s.DamagePerTurn += 3; break;
             case "Lantern": s.Energy += 1; break;
             case "VeryHotCocoa": s.Energy += 4; break;
-            case "PaelsBlood": s.HandDraw += 1; break;
             case "BagOfPreparation": case "RingOfTheSnake": s.NextDraw += 2; break;
+            case "BigMushroom": s.NextDraw -= 2; break;
+            case "Toolbox": case "ChoicesParadox": case "JeweledMask": s.NextDraw += 1; break;
+            case "FakeAnchor": s.Block += 4; break;
+            case "BloodVial": s.Hp = Math.Min(s.MaxHp, s.Hp + 2); break;
+            case "CrackedCore": s.Orbs.Add(new Orb { Type = "LightningOrb", Passive = 3, Evoke = 8 }); break;
+            case "InfusedCore": s.Orbs.AddRange(Enumerable.Range(0, 3).Select(_ => new Orb { Type = "LightningOrb", Passive = 4, Evoke = 9 })); break;
+            case "SymbioticVirus": s.Orbs.Add(new Orb { Type = "DarkOrb", Passive = 6, Evoke = 6 }); break;
+            case "RunicCapacitor": s.OrbSlots += 3; break;
+            case "BagOfMarbles": s.StartVulnerable += 1; break;
+            case "RedMask": s.StartWeak += 1; break;
+            case "FestivePopper": s.StartDamage += 9; break;
             // One more energy every turn.
             case "BlessedAntler": case "BloodSoakedRose": case "Ectoplasm": case "PhilosophersStone": case "PrismaticGem": case "Sozu":
             case "SpikedGauntlets": case "VelvetChoker": case "WhisperingEarring": case "SealOfGold": case "Bread": case "PaelsFlesh":

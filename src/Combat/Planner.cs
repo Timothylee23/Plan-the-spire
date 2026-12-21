@@ -25,7 +25,7 @@ public static partial class Planner
     private sealed class State
     {
         public long Played;
-        public int Energy, Stars, Block, HpLost, Osty, Intangible, Buffer, Attacks, Cards, Skills, Bound, Escapes;
+        public int Energy, Stars, Block, HpLost, Osty, Intangible, Buffer, Attacks, Cards, Skills, Powers, BlockCards, Rainbows, Bound, Escapes;
         public float Strength, Dexterity, Vigor;
         // The part of Strength and Dexterity that is gone next turn.
         public float PassingStrength, PassingDexterity;
@@ -133,7 +133,7 @@ public static partial class Planner
                 for (int c = 0; c < snap.Cards.Count && c < 64; c++)
                 {
                     Playable card = snap.Cards[c];
-                    if ((s.Played & (1L << c)) != 0 || card.Drink != Drink.Calculated || !CanAfford(card, s) || !tried.Add(card.Key))
+                    if ((s.Played & (1L << c)) != 0 || card.Drink != Drink.Calculated || !CanAfford(snap, card, s) || !tried.Add(card.Key))
                     {
                         continue;
                     }
@@ -178,8 +178,8 @@ public static partial class Planner
         return (root, best, turnsLeft);
     }
 
-    private static bool CanAfford(Playable card, State s) =>
-        !(card.OnlyFirstSkill && s.Skills > 0) && !(card.OnlyFirstCard && s.Cards > 0) && !(card.OnlyOneBound && s.Bound > 0) &&
+    private static bool CanAfford(Snapshot snap, Playable card, State s) =>
+        s.Cards + snap.PlayedCards < snap.Charms.MostCards && !(card.OnlyFirstSkill && s.Skills > 0) && !(card.OnlyFirstCard && s.Cards > 0) && !(card.OnlyOneBound && s.Bound > 0) &&
         (card.CostsX ? s.Energy > 0 : CostNow(card, s) <= s.Energy) && card.StarCost <= s.Stars && (!card.NeedsOsty || s.Osty > 0);
 
     private static int CostNow(Playable card, State s) => card.Kind == CardKind.Skill && card.Cost < 90 && s.Has(Lasting.FreeSkills) > 0 ? 0 : card.Cost;
@@ -204,7 +204,11 @@ public static partial class Planner
 
     private static void Apply(Snapshot snap, State s, Playable card, int target, float turnsLeft)
     {
-        int x = s.Energy;
+        int x = s.Energy, spent = card.CostsX ? x : CostNow(card, s), attacksBefore = s.Attacks;
+        if (card.Kind != CardKind.Potion && spent >= 2)
+        {
+            GainBlock(snap, s, snap.Charms.HelmetBlock);
+        }
         s.Energy -= card.CostsX ? s.Energy : CostNow(card, s);
         s.Stars -= card.StarCost;
         Guess(s, card.ExtraValue - card.PotionCost);
@@ -237,8 +241,9 @@ public static partial class Planner
                 case Fx.Block:
                     for (int i = 0; i < hits; i++)
                     {
-                        GainBlock(snap, s, card.Kind == CardKind.Potion ? amount : (amount + s.Dexterity + snap.DexterityBonus) * snap.BlockScale);
+                        GainBlock(snap, s, card.Kind == CardKind.Potion ? amount : (amount + s.Dexterity + snap.DexterityBonus) * snap.BlockScale * FirstBlock(snap, s));
                     }
+                    s.BlockCards += card.Kind == CardKind.Potion ? 0 : 1;
                     break;
                 case Fx.HpLoss:
                     s.HpLost += (int)amount;
@@ -347,7 +352,7 @@ public static partial class Planner
                 {
                     s.StrDown[t] -= enemy.Enrage;
                     s.StrGone[t] -= enemy.Enrage;
-                    s.Value -= enemy.Enrage * Math.Max(0, turnsLeft - 1) * 1.5f;
+                    s.Value -= enemy.Enrage * Math.Max(0, turnsLeft - 1) * EnrageWeight;
                 }
             }
             GainBlock(snap, s, snap.BlockPerCard + s.CardBlock);
@@ -356,6 +361,8 @@ public static partial class Planner
                 s.Attacks++;
                 GainBlock(snap, s, snap.BlockPerAttack);
             }
+            s.Powers += card.Kind == CardKind.Power ? 1 : 0;
+            UseCharms(snap, s, card, attacksBefore, hpBefore);
             Made(snap, s, card.Makes);
             GainBlock(snap, s, card.StarCost * s.Has(Lasting.StarBlock));
             if (card.Exhausts || card.Kind == CardKind.Skill && s.Has(Lasting.FreeSkills) > 0)
@@ -410,6 +417,85 @@ public static partial class Planner
             {
                 Hurt(snap, s, t, (int)damage, false);
             }
+        }
+    }
+
+    // Relics that make the first Block card count double. The numbers on the cards may include it.
+    private static float FirstBlock(Snapshot snap, State s)
+    {
+        Charms c = snap.Charms;
+        if (!c.Vambrace && !c.Legion)
+        {
+            return 1f;
+        }
+        bool twice = s.BlockCards == 0 && (c.Vambrace && !snap.Count.VambraceUsed || c.Legion && snap.Count.LegionIn <= 0);
+        return (twice ? 2f : 1f) / (c.BlockMeasured ? 2f : 1f);
+    }
+
+    // What relics do after a card was played.
+    private static void UseCharms(Snapshot snap, State s, Playable card, int attacksBefore, int[] hpBefore)
+    {
+        Charms c = snap.Charms;
+        Charms.Counters n = snap.Count;
+        int attacks = s.Attacks - attacksBefore;
+        GainBlock(snap, s, attacks * c.AttackBlock);
+        for (int i = n.Attacks + attacksBefore + 1; i <= n.Attacks + s.Attacks; i++)
+        {
+            if (i % 3 == 0)
+            {
+                GainBlock(snap, s, c.FanBlock);
+                s.Strength += c.Shuriken;
+                s.Dexterity += c.Kunai;
+                if (c.KusarigamaDamage > 0 && WeakestAlive(snap, s) is >= 0 and int t)
+                {
+                    Hurt(snap, s, t, c.KusarigamaDamage, false);
+                }
+            }
+        }
+        s.Energy += c.NunchakuEnergy * Crossed(n.AttackTally + attacksBefore, attacks, 10);
+        if (card.Kind == CardKind.Skill)
+        {
+            if ((n.Skills + s.Skills) % 3 == 0)
+            {
+                HurtAll(snap, s, c.OpenerDamage);
+            }
+            GainBlock(snap, s, c.ForkBlock * Crossed(n.SkillTally + s.Skills - 1, 1, 10));
+        }
+        if (card.Kind == CardKind.Power)
+        {
+            GainBlock(snap, s, n.PowersEver == 0 && s.Powers == 1 ? c.FirstPowerBlock : 0);
+            HurtAll(snap, s, c.PowerDamage);
+            DrawMore(snap, s, c.PowerDraw);
+            s.Energy += c.PowerEnergy;
+        }
+        DrawMore(snap, s, c.ClubDraw * Crossed(n.CardTally + s.Cards - 1, 1, 4));
+        if (c.ExhaustDamage > 0 && card.Exhausts && WeakestAlive(snap, s) is >= 0 and int foe)
+        {
+            Hurt(snap, s, foe, c.ExhaustDamage, false);
+        }
+        if (c.KillEnergy > 0)
+        {
+            int kills = s.Hp.Where((hp, i) => hp <= 0 && hpBefore[i] > 0).Count();
+            s.Energy += kills * c.KillEnergy;
+            DrawMore(snap, s, kills * c.KillDraw);
+        }
+        if (c.Rainbow && s.Rainbows + n.Rainbows == 0 && n.Attacks + s.Attacks > 0 && n.Skills + s.Skills > 0 && n.Powers + s.Powers > 0)
+        {
+            s.Rainbows++;
+            s.Strength++;
+            s.Dexterity++;
+        }
+    }
+
+    private static int Crossed(int before, int more, int every) => (before + more) / every - before / every;
+
+    private static void DrawMore(Snapshot snap, State s, int cards)
+    {
+        if (cards > 0 && !snap.CannotDraw)
+        {
+            s.Drawn += cards;
+            s.Drew = true;
+            s.Value += cards * (s.Energy > 0 ? 5f : 2f);
         }
     }
 
@@ -497,6 +583,10 @@ public static partial class Planner
         {
             bonus += s.Block - snap.Block;
         }
+        if (card.Id is "Unleash" or "Protector")
+        {
+            bonus += s.Osty - card.OstyRead; // damage grows with Osty
+        }
         if (card.Id == "SovereignBlade")
         {
             bonus += s.Forged + snap.Forged;
@@ -505,6 +595,12 @@ public static partial class Planner
         bool vulnerable = snap.Enemies[t].Vulnerable + s.VulnAdded[t] > 0;
         damage += bonus * (measured ? 1.5f : 1f) * (snap.Weak ? 0.75f : 1f);
         damage *= vulnerable == measured ? 1f : vulnerable ? 1.5f : 1 / 1.5f;
+        if (snap.Charms.PenNib)
+        {
+            // Attacks is raised after the card was played, so this is the attack being played now.
+            bool twice = (snap.Count.NibTally + s.Attacks) % 10 == 9;
+            damage *= (twice ? 2f : 1f) / (snap.Charms.NibMeasured ? 2f : 1f);
+        }
         return Math.Max(0, damage * snap.DealScale);
     }
 
@@ -806,6 +902,20 @@ public static partial class Planner
         int block = s.Block + (snap.CannotBlock ? 0 : snap.EndTurnBlock + s.Plating);
         int endDamage = snap.EndTurnDamage;
         bool[] dead = new bool[s.Hp.Length];
+        Charms charms = snap.Charms;
+        if (!snap.CannotBlock)
+        {
+            block += s.Block == 0 ? charms.NoBlockBlock : 0;
+            block += snap.Count.Attacks + s.Attacks == 0 ? charms.NoAttackBlock : 0;
+            if (charms.HandBlock > 0)
+            {
+                block += charms.HandBlock * Math.Max(0, snap.Cards.Count(c => c.Kind != CardKind.Potion) - s.Cards + s.Drawn);
+            }
+            if (charms.FirstOrbTwice && s.Orbs.Count > 0 && s.Orbs[0].Type == "FrostOrb")
+            {
+                block += (int)(s.Orbs[0].Passive + s.Has(Lasting.Focus) - snap.Engine[(int)Lasting.Focus]);
+            }
+        }
         foreach (Orb orb in s.Orbs)
         {
             switch (orb.Type)
@@ -906,6 +1016,8 @@ public static partial class Planner
 
         float healthy = Math.Clamp((float)(snap.Hp - Math.Max(0, hpLoss)) / Math.Max(1, snap.MaxHp), 0f, 1f);
         score -= hpLoss * (w.Hp + w.LowHp * (1f - healthy));
+        // Osty stays: his HP soaks later hits and powers Unleash, so it is worth about half your own.
+        score += Math.Min(osty, 30) * w.Hp * OstyWorth * (turnsLeft >= 1 ? 1f : 0f);
         if (hpLoss >= snap.Hp)
         {
             score -= 600f + (hpLoss - snap.Hp) * 3f;
@@ -940,9 +1052,14 @@ public static partial class Planner
             }
             int absorbed = Math.Min(osty, damage);
             osty -= absorbed;
-            hpLoss += damage - absorbed;
+            hpLoss += Math.Min(Math.Max(0, damage - absorbed - charms.LessLoss), Math.Max(0, charms.MostLoss - hpLoss));
         }
     }
+
+    public static float OstyWorth = 0.5f;
+
+    // What a Skill played into Enrage costs, per Strength and turn left.
+    public static float EnrageWeight = 1.5f;
 
     private static Plan Describe(Snapshot snap, State root, State best, float turnsLeft)
     {

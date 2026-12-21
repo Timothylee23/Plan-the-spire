@@ -8,10 +8,14 @@ namespace SpireCoach.Combat;
 public static partial class Planner
 {
     private const int Horizon = 10, BossHorizon = 14;
-    private const int QuickBeam = 12;
+    public static int QuickBeam = 12; // practice fights: how wide the quick search of a turn is
 
     public static int FirstRounds = 30, FinalRounds = 160, TimeLimitMs = 900;
     public static bool LookAhead = true;
+    // Every card gets its best play considered, not only the plays that look best at once.
+    public static bool TryEveryCard = true;
+    public static int LastRounds;
+    public static float FinalPrice = 1f; // HP worth in the last boss fight (0.4 lost more exams)
 
     public static Plan Solve(Snapshot snap)
     {
@@ -31,7 +35,8 @@ public static partial class Planner
         Playable? potion = plan.Lethal ? null : snap.Cards.Where(c => c.Drink switch
         {
             Drink.Always => true,
-            Drink.Early => trouble || snap.Boss || (snap.Elite || snap.PotionsFull) && hurting,
+            // Without trouble, one a turn, and not at the first of two bosses unless hurting: the second one needs them too.
+            Drink.Early => trouble || snap.PotionsDrunk == 0 && (snap.Boss && (!snap.MoreToCome || hurting) || (snap.Elite || snap.PotionsFull) && hurting),
             Drink.Trouble => trouble,
             _ => false
         }).MinBy(c => (c.Drink, c.Slot));
@@ -72,6 +77,7 @@ public static partial class Planner
             List<int> finalists = Enumerable.Range(0, candidates.Count).OrderByDescending(Mean).Take(4).ToList();
             PlayOut(finalists, FirstRounds, FinalRounds);
             best = candidates[finalists.OrderByDescending(Mean).First()];
+            LastRounds = runs.Max();
 
             float Mean(int i) => runs[i] == 0 ? float.MinValue : total[i] / runs[i];
 
@@ -90,6 +96,14 @@ public static partial class Planner
             }
         }
         return (root, best, turnsLeft);
+    }
+
+    private static IEnumerable<string> CardsOf(State? s)
+    {
+        for (; s?.Card != null; s = s.Prev)
+        {
+            yield return s.Card.Key;
+        }
     }
 
     private static bool UsesPotion(State? s)
@@ -133,10 +147,31 @@ public static partial class Planner
         Add(rated, 7);
         Add(rated.OrderBy(r => r.Out.HpLoss).ThenByDescending(r => r.State.Score), 2);
         Add(rated.OrderByDescending(r => r.Damage).ThenByDescending(r => r.State.Score), 2);
+        if (TryEveryCard)
+        {
+            HashSet<string> covered = new(picked.SelectMany(CardsOf));
+            foreach (State s in all.OrderByDescending(s => s.Score))
+            {
+                if (picked.Count >= 18)
+                {
+                    break;
+                }
+                List<string> cards = CardsOf(s).ToList();
+                if (cards.Any(c => !covered.Contains(c)) && !picked.Contains(s))
+                {
+                    picked.Add(s);
+                    covered.UnionWith(cards);
+                }
+            }
+        }
         return picked;
     }
 
     // Plays the fight on from the given end of turn. Higher is better; 0 is a win without losing HP.
+    // How practice fights ended, for tools/Arena: died, won, out of time and lost, out of time and fine; then turns played.
+    public static readonly int[] Endings = new int[5];
+    public static Action<string>? Trace;
+
     private static float Simulate(Snapshot start, State state, float turnsLeft, Piles piles, Random random, int horizon = Horizon, bool carefully = false)
     {
         // Carefully: every turn is chosen the way the coach does it. Only for tools/Arena, since it takes long.
@@ -144,7 +179,7 @@ public static partial class Planner
 
         Snapshot now = start;
         float cost = 0;
-        float price = start.Boss ? 0.4f : 1f; // you heal up after a boss
+        float price = start.Boss && !start.MoreToCome ? FinalPrice : 1f; // nothing comes after the last boss
         int startHp = Math.Max(1, start.Enemies.Where(e => !e.Minion && !e.Bomb).Sum(e => e.Hp));
         for (int turn = 0; turn < horizon; turn++)
         {
@@ -152,6 +187,12 @@ public static partial class Planner
             // Drawing cards in the middle of the turn: draw them for real and keep playing.
             for (int again = 0; again < 3 && state.Drawn > 0; again++)
             {
+                if (Trace != null)
+                {
+                    List<string> part = new();
+                    for (State? p = state; p?.Card != null; p = p.Prev) part.Insert(0, p.Card.Name);
+                    Trace($"   part: energy {now.Energy} hand [{string.Join(", ", now.Cards.Select(c => c.Name))}] play [{string.Join(", ", part)}] drew {state.Drawn}");
+                }
                 now = After(now, state, piles);
                 int drawn = state.Drawn;
                 now.Cards = now.Cards.Where(c => c.Kind != CardKind.Potion).ToList();
@@ -159,21 +200,30 @@ public static partial class Planner
                 (_, state, turnsLeft) = Play(now);
             }
             Evaluate(now, state, turnsLeft, out Outcome o);
+            if (Trace != null)
+            {
+                List<string> played = new();
+                for (State? p = state; p?.Card != null; p = p.Prev) played.Insert(0, p.Card.Name);
+                Trace($"t{turn + 1} hp {now.Hp} osty {now.OstyHp}->{state.Osty} energy {now.Energy} hand [{string.Join(", ", now.Cards.Select(c => c.Name))}] play [{string.Join(", ", played)}] lose {o.HpLoss} | foes {string.Join(" ", now.Enemies.Select((e, i) => $"{e.Name}:{state.Hp[i]}/{e.Hp} doom {state.Doom[i]}"))}");
+            }
             int hp = now.Hp - o.HpLoss;
             cost += Math.Max(before - hp, 0) * price * (1f + (1f - Math.Clamp((float)hp / now.MaxHp, 0f, 1f)));
             if (hp <= 0 || o.Deadly || now.Doom >= hp)
             {
                 float left = now.Enemies.Select((e, i) => e.Minion || e.Bomb ? 0 : Math.Max(0, state.Hp[i])).Sum() / (float)startHp;
                 // Not counting the HP lost: having less to lose must not look better.
+                Interlocked.Increment(ref Endings[0]); Interlocked.Add(ref Endings[4], turn + 1);
                 return -300f - 150f * left + turn * 4f;
             }
             if (o.Win)
             {
+                Interlocked.Increment(ref Endings[1]); Interlocked.Add(ref Endings[4], turn + 1);
                 return -cost;
             }
             now = NextTurn(now, state, o, piles, random);
             if (now.Enemies.All(e => e.Hp <= 0 || e.Minion))
             {
+                Interlocked.Increment(ref Endings[1]); Interlocked.Add(ref Endings[4], turn + 1);
                 return -cost;
             }
             (_, state, turnsLeft) = Play(now);
@@ -185,6 +235,7 @@ public static partial class Planner
         float turnsNeeded = Math.Min(40f, remaining * horizon / dealt);
         float more = Math.Max(0, start.Hp - hpNow) / (float)horizon * turnsNeeded;
         more += now.Enemies.Max(e => e.Eruption > 0 ? Math.Max(0f, e.Eruption + 3 * turnsNeeded - 20) : 0f);
+        Interlocked.Increment(ref Endings[more >= hpNow ? 2 : 3]); Interlocked.Add(ref Endings[4], horizon);
         if (more >= hpNow)
         {
             return -260f - 150f * Math.Min(1f, remaining / startHp);
@@ -276,6 +327,20 @@ public static partial class Planner
         n.Orbs = Focused(s.Orbs, s.Has(Lasting.Focus) - snap.Engine[(int)Lasting.Focus]);
         n.Engine = s.Engine;
         n.PlayedCards += s.Cards;
+        n.Count.Attacks += s.Attacks;
+        n.Count.Skills += s.Skills;
+        n.Count.Powers += s.Powers;
+        n.Count.Rainbows += s.Rainbows;
+        n.Count.AttackTally += s.Attacks;
+        n.Count.NibTally += s.Attacks;
+        n.Count.SkillTally += s.Skills;
+        n.Count.CardTally += s.Cards;
+        n.Count.PowersEver += s.Powers;
+        if (s.BlockCards > 0)
+        {
+            n.Count.VambraceUsed = true;
+            n.Count.LegionIn = n.Count.LegionIn <= 0 ? 2 : n.Count.LegionIn;
+        }
         n.Forged += s.Forged;
         n.StrengthBonus += s.Strength;
         n.DexterityBonus += s.Dexterity;
@@ -433,6 +498,37 @@ public static partial class Planner
         }
     }
 
+    // Relics at the end of your turn and the start of the next one. Returns damage that lands on the enemies, one after the other.
+    private static float NewTurn(Snapshot n, State s, Outcome o, ref int toDraw)
+    {
+        Charms c = n.Charms;
+        float damage = s.Block + n.EndTurnBlock >= 10 ? c.ShieldDamage : 0;
+        float everyone = n.Count.Turn == 7 ? c.CalendarDamage : 0;
+        damage += c.FirstOrbTwice && s.Orbs.Count > 0 && s.Orbs[0].Type == "LightningOrb" ? s.Orbs[0].Passive : 0;
+        n.Energy += n.Count.Attacks == 0 ? c.IdleEnergy : 0;
+        n.Energy += s.Energy > 0 ? c.SavedEnergy : 0;
+        toDraw += n.PlayedCards <= 3 ? c.FewCardsDraw : 0;
+
+        n.Count.Turn++;
+        n.Count.Attacks = n.Count.Skills = n.Count.Powers = n.Count.Rainbows = 0;
+        n.Count.LegionIn--;
+        n.Block += c.Block + (n.Count.Turn == 2 ? c.Block2 : n.Count.Turn == 3 ? c.Block3 : 0);
+        n.OstyHp += c.TurnSummon;
+        n.Energy += n.Count.Turn == 2 ? c.Energy2 : n.Count.Turn == 3 ? c.Energy3 : 0;
+        n.StrengthBonus += c.Strength + (n.Count.Turn == 3 ? c.Strong3 : 0);
+        n.DexterityBonus += n.Count.Turn == 3 ? c.Strong3 : 0;
+        n.Energy += ++n.Count.Flower % 3 == 0 ? c.FlowerEnergy : 0;
+        n.Energy += ++n.Count.FakeFlower % 5 == 0 ? c.FakeFlowerEnergy : 0;
+        toDraw += c.Draw + (++n.Count.Pendulum % 3 == 0 ? c.PendulumDraw : 0) + (++n.Count.Pollen % 4 == 0 ? c.PollenDraw : 0);
+        everyone += c.Damage + (c.TurnDamage ? n.Count.Turn : 0);
+        foreach (Enemy e in n.Enemies.Where(e => e.Hp > 0))
+        {
+            e.Hp = Math.Max(0, e.Hp - (int)everyone);
+            e.Strength += (int)c.EnemyStrength;
+        }
+        return damage;
+    }
+
     private static Playable Blade() => new()
     {
         Name = "Sovereign Blade", Id = "SovereignBlade", Key = "SovereignBlade", Cost = 2, Kind = CardKind.Attack, NeedsTarget = true, Retain = true,
@@ -448,7 +544,7 @@ public static partial class Planner
     {
         Snapshot n = After(snap, s, piles);
         n.Hp = snap.Hp - o.HpLoss;
-        n.Block = (n.KeepsBlock ? o.Block : 0) + n.NextBlock + n.BlockPerTurn;
+        n.Block = (n.KeepsBlock ? o.Block : Math.Min(o.Block, n.Charms.KeepBlock)) + n.NextBlock + n.BlockPerTurn;
         n.OstyHp = o.OstyLeft;
         n.Buffer = o.BufferLeft;
         n.Intangible = Math.Max(0, n.Intangible - 1);
@@ -456,12 +552,13 @@ public static partial class Planner
         n.BlockPerAttack = 0;
         n.EndTurnDamage = 0;
         n.EndTurnHpLoss = 0;
-        n.CannotDraw = false;
+        n.CannotDraw = n.Charms.NoExtraDraw;
         n.CannotBlock = false;
-        n.Energy = n.MaxEnergy + n.NextEnergy + n.Orbs.Count(b => b.Type == "PlasmaOrb");
+        n.Energy = (n.Charms.KeepEnergy ? s.Energy : 0) + n.MaxEnergy + n.NextEnergy + n.Orbs.Count(b => b.Type == "PlasmaOrb");
         n.StrengthBonus += n.StrengthPerTurn - s.PassingStrength;
         n.DexterityBonus -= s.PassingDexterity;
         int toDraw = n.HandDraw + n.NextDraw;
+        float relicDamage = NewTurn(n, s, o, ref toDraw);
         n.NextBlock = n.NextDraw = n.NextEnergy = 0;
         n.Sandpit = n.Sandpit > 0 ? Math.Max(1, n.Sandpit - 1) : 0;
 
@@ -475,7 +572,7 @@ public static partial class Planner
             n.VulnerableTurns += e.Moves[e.Move].Vulnerable;
         }
 
-        float loose = RunEngine(n, s, piles, random, ref toDraw) + n.DamagePerTurn + n.Orbs.Where(b => b.Type == "LightningOrb").Sum(b => b.Passive)
+        float loose = RunEngine(n, s, piles, random, ref toDraw) + relicDamage + n.DamagePerTurn + n.Orbs.Where(b => b.Type == "LightningOrb").Sum(b => b.Passive)
             + n.Orbs.Where(b => b.Type == "GlassOrb").Sum(b => b.Passive) * 0.6f * n.Enemies.Count(e => e.Hp > 0) + n.Teammates * (9f + 6f * n.Act);
         for (int i = 0; i < n.Enemies.Count; i++)
         {
@@ -571,7 +668,7 @@ public static partial class Planner
         List<Playable> hand = new();
         foreach (Playable card in n.Cards)
         {
-            if (card.Retain || n.Engine[(int)Lasting.KeepHand] > 0 && card.Kind is CardKind.Attack or CardKind.Skill or CardKind.Power)
+            if (card.Retain || n.Charms.KeepHand && card.Kind != CardKind.Potion && !card.Ethereal || n.Engine[(int)Lasting.KeepHand] > 0 && card.Kind is CardKind.Attack or CardKind.Skill or CardKind.Power)
             {
                 hand.Add(card);
             }

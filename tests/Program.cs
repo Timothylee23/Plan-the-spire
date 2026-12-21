@@ -119,5 +119,16 @@ Snapshot stall = new() { Hp = 70, MaxHp = 80, Energy = 3, MaxEnergy = 3, Boss = 
 stall.DrawPile = Enumerable.Range(0, 15).Select(i => i % 5 < 3 ? Strike(14) : Defend()).ToList();
 Check("doesn't stall against a growing explosion", stall, p => Count(p, "Strike") == 2);
 
+// Relics.
+Snapshot Relic(Snapshot s, Charms charms, Charms.Counters count = default) { s.Charms = charms; s.Count = count; return s; }
+Check("every third Attack blocks", Relic(Fight(3, [Foe(90, 4)], Strike(), Strike(), Strike()), new Charms { FanBlock = 4 }), p => p.HpLoss == 0);
+Check("counts the Attacks played before", Relic(Fight(1, [Foe(90, 4)], Strike()), new Charms { FanBlock = 4 }, new() { Attacks = 2 }), p => p.HpLoss == 0);
+Check("tenth Attack gives energy", Relic(Fight(1, [Foe(90, 0)], Strike(), Strike()), new Charms { NunchakuEnergy = 1 }, new() { AttackTally = 9 }), p => p.DamageDealt == 12);
+Check("tenth Attack hits twice as hard, whatever the card shows", Relic(Fight(2, [Foe(90, 0)], Strike(), Strike()), new Charms { PenNib = true }, new() { NibTally = 8 }), p => p.DamageDealt == 18);
+Check("no Block gives Block", Relic(Fight(0, [Foe(90, 6)], Strike()), new Charms { NoBlockBlock = 6 }), p => p.HpLoss == 0);
+Check("six cards a turn at most", Relic(Fight(9, [Foe(90, 0)], Enumerable.Range(0, 8).Select(_ => Strike()).ToArray()), new Charms { MostCards = 6 }), p => p.Steps.Count == 6);
+Check("only the first Block card is doubled", Relic(Fight(2, [Foe(90, 30)], Enumerable.Range(0, 2).Select(_ => Card("Wall", 1, CardKind.Skill, false, new Effect { Kind = Fx.Block, Amount = 10 })).ToArray()), new Charms { Vambrace = true, BlockMeasured = true }), p => p.BlockAtEnd == 15);
+Check("loses one HP less for each hit", Relic(Fight(0, [Foe(90, 5, 3)], Strike()), new Charms { LessLoss = 1 }), p => p.HpLoss == 12);
+
 Console.WriteLine(failed == 0 ? "All passed." : $"{failed} FAILED");
 return failed;

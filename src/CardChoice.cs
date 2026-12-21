@@ -19,9 +19,32 @@ public static class CardChoice
         _ => PutsBack.Any(prompt.StartsWith) ? "Put a card back" : "Choose a card"
     };
 
+    // Knowledge Demon makes you pick a curse three times. Disintegration stacks into big damage every
+    // turn, so take it at most once: lose a card of draw first, then cap plays at three unless the deck
+    // lives on many cheap cards, and give up an energy only once Disintegration is already in play.
+    private static float CurseWorth(CardModel c, Player player)
+    {
+        MegaCrit.Sts2.Core.Entities.Creatures.Creature me = player.Creature;
+        int burning = me.Powers.Where(p => p.GetType().Name == "DisintegrationPower").Sum(p => p.Amount);
+        List<CardModel> deck = player.PlayerCombatState?.AllCards.ToList() ?? player.Deck.Cards.ToList();
+        float cheap = deck.Count == 0 ? 0 : deck.Count(d => !d.EnergyCost.CostsX && d.EnergyCost.GetAmountToSpend() == 0 && d.Type is not (CardType.Status or CardType.Curse)) / (float)deck.Count;
+        return c.GetType().Name switch
+        {
+            "Disintegration" => burning > 0 ? 0 : 10,
+            "MindRot" => 20,
+            "Sloth" => cheap > 0.25f ? 5 : 20,
+            "WasteAway" => burning > 0 ? 20 : 5,
+            _ => 0
+        };
+    }
+
     // Best pick first.
     public static List<CardModel> Rank(string prompt, IEnumerable<CardModel> cards, Player player)
     {
+        if (cards.Any() && cards.All(c => c is MegaCrit.Sts2.Core.Models.Monsters.KnowledgeDemon.IChoosable))
+        {
+            return cards.OrderByDescending(c => CurseWorth(c, player)).ToList();
+        }
         Deck deck = new(player);
         int energy = CombatManager.Instance.IsInProgress ? player.PlayerCombatState?.Energy ?? 0 : 99;
         bool Affordable(CardModel c) => !c.EnergyCost.CostsX && c.EnergyCost.GetAmountToSpend() <= energy;

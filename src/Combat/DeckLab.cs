@@ -8,7 +8,9 @@ public static partial class Planner
     // Average result over the act's typical fights, in HP (higher is better). Decks that share
     // cards also share their shuffles, so even small differences between them mean something.
     public static float[] CompareDecks(Snapshot player, List<List<Playable>> decks, int rounds) =>
-        Compare(decks.Select(d => (player, d)).ToList(), rounds, 0.3f, 0.3f, 0.4f);
+        player.Act >= 3 // the two last bosses end the run, so they count for more than elites and hallways
+            ? Compare(decks.Select(d => (player, d)).ToList(), rounds, 0.2f, 0.2f, 0.6f)
+            : Compare(decks.Select(d => (player, d)).ToList(), rounds, 0.3f, 0.3f, 0.4f);
 
     // The same for any mix of player state and deck, weighing hallway, elite and boss fights.
     public static float[] Compare(List<(Snapshot Player, List<Playable> Deck)> decks, int rounds, params float[] weights)
@@ -41,6 +43,7 @@ public static partial class Planner
     {
         player = player.Copy();
         player.NextBoss = boss;
+        player.SecondBoss = "";
         Snapshot start = DeckLab.Fights(player)[2][0];
         Piles piles = new(deck, new List<Playable>(), seed);
         start.Cards = new List<Playable>();
@@ -92,8 +95,22 @@ public static class DeckLab
         {
             new[] { typical[0] },
             Elites(player.Zone) is { } elites ? elites.Select(e => Fight(player, false, e)).ToArray() : new[] { typical[1] },
-            new[] { Boss(player.NextBoss) is { } boss ? Fight(player, true, boss) : typical[2] }
+            Bosses(player) is { Length: > 0 } bosses ? bosses : new[] { typical[2] }
         };
+    }
+
+    private static Snapshot[] Bosses(Snapshot player)
+    {
+        List<Snapshot> fights = new();
+        foreach (string name in new[] { player.NextBoss, player.SecondBoss })
+        {
+            if (Boss(name) is { } boss)
+            {
+                fights.Add(Fight(player, true, boss));
+            }
+        }
+        fights.SkipLast(1).ToList().ForEach(f => f.MoreToCome = true);
+        return fights.ToArray();
     }
 
     private static List<Enemy>[]? Elites(string zone) => zone switch
@@ -222,6 +239,12 @@ public static class DeckLab
     {
         Snapshot s = player.Copy();
         s.Boss = boss;
+        foreach (Enemy e in enemies)
+        {
+            (e.Vulnerable, e.Weak) = (player.StartVulnerable, player.StartWeak);
+            e.HitDamage = player.StartWeak > 0 ? (int)(e.HitDamage * 0.75f) : e.HitDamage;
+            e.Hp -= player.StartDamage + player.Charms.Damage;
+        }
         s.Enemies = enemies;
         return s;
     }

@@ -7,6 +7,6 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <Compile Include="../src/Combat/Model.cs;../src/Combat/Engine.cs;../src/Combat/Planner.cs;../src/Combat/Lookahead.cs;../src/Combat/DeckLab.cs"/>
+        <Compile Include="../src/Combat/Model.cs;../src/Combat/Engine.cs;../src/Combat/Charms.cs;../src/Combat/Planner.cs;../src/Combat/Lookahead.cs;../src/Combat/DeckLab.cs"/>
     </ItemGroup>
 </Project>

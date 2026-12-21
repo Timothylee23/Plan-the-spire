@@ -58,13 +58,21 @@ public static class SnapshotBuilder
             HandSpace = 10 - mine.Hand.Cards.Count,
             ShivDamage = 4 + Power(me, "StrengthPower") ,
             Act = player.RunState.CurrentActIndex + 1,
-            Boss = room == RoomType.Boss, Elite = room == RoomType.Elite
+            Boss = room == RoomType.Boss, Elite = room == RoomType.Elite, MoreToCome = room == RoomType.Boss && BossFollows(player)
         };
         foreach (Creature e in enemies)
         {
             s.Enemies.Add(ReadEnemy(e, combat));
         }
         s.MaxEnergy = mine.MaxEnergy;
+        Relics.Read(player, s, fighting: true);
+        // Knowledge Demon's curses: fewer cards drawn, and at most a few cards played each turn.
+        s.HandDraw = Math.Max(0, s.HandDraw - Power(me, "MindRotPower"));
+        if (Power(me, "SlothPower") is > 0 and int most)
+        {
+            s.Charms.MostCards = Math.Min(s.Charms.MostCards, most);
+        }
+        s.PotionsDrunk = CombatManager.Instance.History.Entries.OfType<MegaCrit.Sts2.Core.Combat.History.Entries.PotionUsedEntry>().Count(p => p.HappenedThisTurn(combat));
         foreach (PowerModel power in me.Powers.Where(p => Engine.Knows(p.GetType().Name)))
         {
             Engine.Add(s.Engine, power.GetType().Name, power.Amount, 0);
@@ -154,6 +162,12 @@ public static class SnapshotBuilder
             }
         }
     }
+
+    // The last act has two bosses in a row on high Ascension. Tools can override it.
+    public static bool? BossAhead;
+
+    private static bool BossFollows(Player player) => BossAhead ??
+        player.RunState.Map.SecondBossMapPoint is { } second && player.RunState.CurrentMapCoord != second.coord;
 
     public static int Power(Creature c, string className) =>
         c.Powers.Where(p => p.GetType().Name == className).Sum(p => p.Amount);
@@ -324,6 +338,7 @@ public static class SnapshotBuilder
             OnlyFirstCard = card.Affliction?.GetType().Name == "Ringing",
             OnlyOneBound = card.Affliction?.GetType().Name == "Bound",
             Exhausts = card.Keywords.Contains(CardKeyword.Exhaust), Boosted = glows,
+            OstyRead = combat != null && player.IsOstyAlive ? (id == "Protector" ? player.Osty!.MaxHp : player.Osty!.CurrentHp) : 0,
             Kind = card.Type switch { CardType.Attack => CardKind.Attack, CardType.Skill => CardKind.Skill, CardType.Power => CardKind.Power, _ => CardKind.Other }
         };
 
