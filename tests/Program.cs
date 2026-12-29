@@ -142,6 +142,9 @@ Truth("the boss fight has no Dominion", DeckLab.Fights(Run(true, "CEREMONIAL_BEA
 Truth("Kaiser Crab's Dominion plates the hallway", DeckLab.Fights(Run(true, "KAISER_CRAB_BOSS"))[0][0].Enemies.All(e => e.Plating == 7 && e.Block == 7));
 Truth("Kin's Dominion weakens you", DeckLab.Fights(Run(true, "THE_KIN_BOSS"))[1].All(f => f.WeakTurns == 2 && f.FrailTurns == 2));
 Truth("Vantom's Dominion: Slippery 2 on elites, 1 in the hallway", DeckLab.Fights(Run(true, "VANTOM_BOSS")) is var v && v[0][0].Enemies.All(e => e.Slippery == 1) && v[1].All(f => f.Enemies.All(e => e.Slippery == 2)));
+Snapshot Insatiable(bool dread) => DeckLab.Fights(new Snapshot { Hp = 70, MaxHp = 80, Act = 2, NextBoss = "THE_INSATIABLE_BOSS", Dread = dread })[2][0];
+Truth("the Insatiable's Sandpit: 4 turns, 3 in Dread, with 6 Frantic Escapes", Insatiable(false).Enemies[0].Moves[0] is { Sandpit: 4, Junk: 6, Card: StatusCard.Escape } && Insatiable(true).Enemies[0].Moves[0].Sandpit == 3);
+Truth("the Insatiable liquifies only once", Insatiable(false).Enemies[0].Moves[^1].Next.SequenceEqual(new[] { 1 }));
 List<Playable> basic = Enumerable.Range(0, 10).Select(i => i < 5 ? Card("Cleave", 1, CardKind.Attack, false, Hit(9, 3, 1, Scope.AllEnemies)) : Defend()).ToList();
 float calm = Planner.Dangers(Run(false, ""), basic, 8)[0], miasma = Planner.Dangers(Run(true, "THE_INSATIABLE_BOSS"), basic, 8)[0];
 Truth($"the Insatiable's Dominion makes hallways cost more ({calm:0.00} -> {miasma:0.00})", miasma > calm);

@@ -11,7 +11,7 @@ public enum Fx
 public enum Scope { Self, Target, AllEnemies, RandomEnemy }
 
 // Numbered like in tools/gen-moves.js.
-public enum StatusCard { Plain, Beckon, Burn, Infection, Wither, Slimed, Dazed, Wound, Toxic, Soul, Debris, Copy }
+public enum StatusCard { Plain, Beckon, Burn, Infection, Wither, Slimed, Dazed, Wound, Toxic, Soul, Debris, Copy, Escape }
 
 // When to drink a potion whose effect can't be calculated.
 public enum Drink { Calculated, Always, Early, Trouble }
@@ -38,6 +38,7 @@ public sealed class Effect
 
 public sealed class Playable
 {
+    public Playable Copy() => (Playable)MemberwiseClone();
     private static int _made;
     // Tells copies apart, so the same card can land in the same place in two compared shuffles.
     public int Number = Interlocked.Increment(ref _made);
@@ -90,6 +91,8 @@ public sealed class EnemyMove
     public int Heal;
     // Its status cards are shuffled into your draw pile instead of going to the discard pile (Aeonglass in Dread).
     public bool ToDraw;
+    // Turns until it eats you (the Insatiable's Sandpit), set by this move.
+    public int Sandpit;
     // Debuffs it puts on you.
     public int Weak, Frail, Vulnerable;
     // It strengthens the minions instead of itself, and is only used while one is alive.

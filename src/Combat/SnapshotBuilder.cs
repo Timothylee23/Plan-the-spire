@@ -224,7 +224,8 @@ public static class SnapshotBuilder
         {
             Steam = e.Monster is MegaCrit.Sts2.Core.Models.Monsters.WaterfallGiant ? (dread ? 4 : 3) : 0,
             Fade = e.Monster is MegaCrit.Sts2.Core.Models.Monsters.SoulFysh && move.Id == "FADE_MOVE" ? 1 : 0,
-            ToDraw = dread && e.Monster is MegaCrit.Sts2.Core.Models.Monsters.Aeonglass // its Withers go into the draw pile
+            ToDraw = dread && e.Monster is MegaCrit.Sts2.Core.Models.Monsters.Aeonglass, // its Withers go into the draw pile
+            Sandpit = e.Monster is MegaCrit.Sts2.Core.Models.Monsters.TheInsatiable && move.Id == "LIQUIFY_GROUND_MOVE" ? (dread ? 3 : 4) : 0
         };
         foreach (AbstractIntent intent in move.Intents)
         {
@@ -249,7 +250,7 @@ public static class SnapshotBuilder
                     break;
                 case StatusIntent status:
                     m.Junk = status.CardCount;
-                    m.Card = (StatusCard)Known("card");
+                    m.Card = m.Sandpit > 0 ? StatusCard.Escape : (StatusCard)Known("card");
                     break;
             }
         }

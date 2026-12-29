@@ -392,7 +392,14 @@ public static partial class Planner
             {
                 piles.Add(card.Adds == StatusCard.Copy ? card : Status(card.Adds), card.AddsToDraw);
             }
-            if (!card.Exhausts && !(card.Kind == CardKind.Skill && s.Has(Lasting.FreeSkills) > 0) && card.Kind is not (CardKind.Power or CardKind.Potion))
+            if (card.Id == "FranticEscape")
+            {
+                Playable dearer = card.Copy();
+                dearer.Cost++;
+                dearer.Key = card.Key + "+";
+                piles.Discard.Add(dearer);
+            }
+            else if (!card.Exhausts && !(card.Kind == CardKind.Skill && s.Has(Lasting.FreeSkills) > 0) && card.Kind is not (CardKind.Power or CardKind.Potion))
             {
                 piles.Discard.Add(card);
             }
@@ -441,6 +448,8 @@ public static partial class Planner
             case StatusCard.Wither: p.HeldDamage = 8; break; // grows during the fight
             case StatusCard.Dazed: p.Ethereal = true; break;
             case StatusCard.Debris: p.Cost = 1; p.Exhausts = true; break;
+            // Puts off the Insatiable's Sandpit by a turn; costs 1 more each time it is played.
+            case StatusCard.Escape: p.Name = "Frantic Escape"; p.Id = "FranticEscape"; p.Cost = 1; break;
             case StatusCard.Soul:
                 p.Cost = 0;
                 p.Kind = CardKind.Skill;
@@ -665,6 +674,7 @@ public static partial class Planner
                 e.Intangible = Math.Max(e.Intangible, done.Fade);
                 e.Eruption += done.Steam;
                 e.Hp = e.Hp > 0 ? Math.Min(e.MaxHp, e.Hp + done.Heal) : 0;
+                n.Sandpit = done.Sandpit > 0 ? done.Sandpit : n.Sandpit;
                 for (int j = 0; j < done.Junk; j++)
                 {
                     // Soul Fysh's Beckon move shuffles one Beckon into the draw pile and puts the other in the
@@ -675,7 +685,8 @@ public static partial class Planner
                         toHand.Add(Status(done.Card));
                         continue;
                     }
-                    piles.Add(Status(done.Card), done.ToDraw || beckons && j == 0);
+                    // The Insatiable's Liquify shuffles half its Frantic Escapes into the draw pile.
+                    piles.Add(Status(done.Card), done.ToDraw || beckons && j == 0 || done.Card == StatusCard.Escape && j < done.Junk / 2);
                 }
                 if (done.Next.Count > 0)
                 {

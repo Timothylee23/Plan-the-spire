@@ -192,7 +192,8 @@ public static class DeckLab
             "WATERFALL_GIANT_BOSS" => new() { Pattern(250, 1, Steam(20, M(0)), Steam(Plus(3, 1), Curse(M(16), 1)), Steam(Plus(3, 1), M(11)), Steam(Plus(3, 1), new EnemyMove { Heal = 15 }), Steam(Plus(3, 1), M(26)), Steam(Plus(3, 1), M(14))) },
             "SOUL_FYSH_BOSS" => Solo(221, Adds(StatusCard.Beckon, M(0, 0, 0, Plus(2, 1))), M(18), Adds(StatusCard.Beckon, M(8, 1, 0, 1)), new EnemyMove { Fade = 1 }, Curse(M(15), 0, 0, 3)),
             "LAGAVULIN_MATRIARCH_BOSS" => new() { Pattern(Plus(233, 22), 2, Blocks(12, M(0)), Blocks(12, M(0)), M(21), M(10, 2), Blocks(Plus(14, 2), M(Plus(14, 2))), new EnemyMove { Strength = 2, SapStrength = Plus(2, 1), SapDexterity = Plus(2, 1) }) },
-            "THE_INSATIABLE_BOSS" => Solo(Plus(341, 20), M(0, 0, 0, 3), M(9, 2), M(31), M(0, 0, 3), M(9, 2)),
+            // Liquify once: the Sandpit eats you in 4 turns (3 in Dread) unless Frantic Escapes put it off. Then it repeats.
+            "THE_INSATIABLE_BOSS" => new() { Pattern(Plus(341, 20), 1, Liquify(Adds(StatusCard.Escape, M(0, 0, 0, 6)), d ? 3 : 4), M(9, 2), M(31), M(0, 0, 3), M(9, 2)) },
             "KNOWLEDGE_DEMON_BOSS" => Solo(399, M(0), M(18), M(9, 3), new EnemyMove { Damage = 13, Hits = 1, Strength = 3, Heal = 30 }),
             "KAISER_CRAB_BOSS" => With(new() { Make(219, 0, M(14), M(4), Curse(M(7, 2), 2, 2), M(0, 0, 3), M(14)), Make(209, 0, M(4), M(20), M(0, 0, 3), M(Plus(35, 5)), M(0)) }, e => { e.Plating = e.Block = Plus(0, 14); }),
             "QUEEN_BOSS" => new() { Queen(d), Servant(Pattern(211, 2, M(Plus(32, 5)), M(22), M(8, 3), M(16), M(16))) },
@@ -234,6 +235,12 @@ public static class DeckLab
     private static EnemyMove Blocks(int amount, EnemyMove move)
     {
         move.Block = amount;
+        return move;
+    }
+
+    private static EnemyMove Liquify(EnemyMove move, int turns)
+    {
+        move.Sandpit = turns;
         return move;
     }
 

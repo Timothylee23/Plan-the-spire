@@ -64,6 +64,7 @@ if (args.Length > 1 && args[1] == "boss")
     int each = int.Parse(args[3]);
     var saved = Directory.GetFiles(args[0], args[4]).Select(f => JsonSerializer.Deserialize<Saved>(File.ReadAllText(f), options)!).ToList();
     foreach (Saved one in saved) if (one.Me.OstyHp > 0 && one.Me.Charms.TurnSummon == 0) { one.Me.OstyHp = 1; one.Me.Charms.TurnSummon = 1; }
+    foreach (Saved one in saved) one.Me.Dread = Environment.GetEnvironmentVariable("DREAD") == "1"; // the boss's Dread numbers
     var jobs = saved.SelectMany(d => Enumerable.Range(0, each).Select(i => (d, i * 7919 + 31))).ToList();
     float[] res = new float[jobs.Count];
     Parallel.For(0, jobs.Count, new ParallelOptions { MaxDegreeOfParallelism = int.Parse(Environment.GetEnvironmentVariable("THREADS") ?? "3") },
