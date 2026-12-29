@@ -625,7 +625,8 @@ public static partial class Planner
                 e.Hp = e.Hp > 0 ? Math.Min(e.MaxHp, e.Hp + done.Heal) : 0;
                 for (int j = 0; j < done.Junk; j++)
                 {
-                    piles.Discard.Add(Status(done.Card));
+                    // Soul Fysh's Beckon move shuffles one Beckon into the draw pile and puts the other in the discard pile.
+                    piles.Add(Status(done.Card), done.Card == StatusCard.Beckon && done.Junk >= 2 && j == 0);
                 }
                 if (done.Next.Count > 0)
                 {
