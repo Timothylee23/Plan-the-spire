@@ -202,8 +202,11 @@ public static class CardTest
         {
             Hp = (int)(player.Creature.MaxHp * 0.8f), MaxHp = player.Creature.MaxHp, Energy = player.MaxEnergy, MaxEnergy = player.MaxEnergy,
             Act = player.RunState.CurrentActIndex + 1, Zone = player.RunState.Act.Id.Entry, NextBoss = player.RunState.Act.BossEncounter.Id.Entry, SecondBoss = player.RunState.Act.SecondBossEncounter?.Id.Entry ?? "",
-            Stars = character == "REGENT" ? 3 : 0, OrbSlots = character == "DEFECT" ? 3 : 0
+            Stars = character == "REGENT" ? 3 : 0, OrbSlots = character == "DEFECT" ? 3 : 0,
+            Dread = MegaCrit.Sts2.Core.Runs.RunManager.Instance.IsDread()
         };
+        // The act's Dominion belongs to its last boss.
+        s.Dominion = s.Dread ? (s.SecondBoss != "" ? s.SecondBoss : s.NextBoss) : "";
         foreach (RelicModel relic in player.Relics)
         {
             Apply(relic, player, s);

@@ -400,6 +400,34 @@ public static partial class Planner
         return n;
     }
 
+    // A practice fight's first hand, with what the fight starts with besides the deck.
+    private static void Deal(Snapshot start, Piles piles)
+    {
+        for (int i = 0; i < start.StartBeckons; i++)
+        {
+            Playable beckon = Status(StatusCard.Beckon);
+            beckon.Number = -1 - i; // the same place in every deck's shuffle
+            piles.Add(beckon, true);
+        }
+        start.Cards = new List<Playable>();
+        int draw = start.HandDraw + start.NextDraw;
+        if (start.WitherDraw > 0)
+        {
+            start.Cards.Add(Wither(start.WitherDraw));
+            draw--;
+        }
+        piles.Draw(start.Cards, draw);
+        start.NextDraw = 0;
+    }
+
+    // The Wither Aeonglass's Dominion puts on top of the draw pile every turn.
+    private static Playable Wither(int damage)
+    {
+        Playable p = Status(StatusCard.Wither);
+        p.HeldDamage = damage;
+        return p;
+    }
+
     private static Playable Status(StatusCard card)
     {
         Playable p = new() { Name = card.ToString(), Id = card.ToString(), Key = "status|" + card, Cost = 99, Kind = CardKind.Other };
@@ -552,11 +580,19 @@ public static partial class Planner
         n.BlockPerAttack = 0;
         n.EndTurnDamage = 0;
         n.EndTurnHpLoss = 0;
+        if (n.Miasma > 0)
+        {
+            n.Miasma++;
+            n.EndTurnDamage += n.Miasma;
+        }
         n.CannotDraw = n.Charms.NoExtraDraw;
         n.CannotBlock = false;
         n.Energy = (n.Charms.KeepEnergy ? s.Energy : 0) + n.MaxEnergy + n.NextEnergy + n.Orbs.Count(b => b.Type == "PlasmaOrb");
         n.StrengthBonus += n.StrengthPerTurn - s.PassingStrength;
         n.DexterityBonus -= s.PassingDexterity;
+        n.StrengthBonus -= n.ComingSap;
+        n.DexterityBonus -= n.ComingSap;
+        n.ComingSap = 0;
         int toDraw = n.HandDraw + n.NextDraw;
         float relicDamage = NewTurn(n, s, o, ref toDraw);
         n.NextBlock = n.NextDraw = n.NextEnergy = 0;
@@ -571,6 +607,11 @@ public static partial class Planner
             n.FrailTurns += e.Moves[e.Move].Frail;
             n.VulnerableTurns += e.Moves[e.Move].Vulnerable;
         }
+        n.WeakTurns += n.ComingDebuff;
+        n.FrailTurns += n.ComingDebuff;
+        n.VulnerableTurns += n.ComingDebuff;
+        n.ComingDebuff = 0;
+        List<Playable> toHand = new();
 
         float loose = RunEngine(n, s, piles, random, ref toDraw) + relicDamage + n.DamagePerTurn + n.Orbs.Where(b => b.Type == "LightningOrb").Sum(b => b.Passive)
             + n.Orbs.Where(b => b.Type == "GlassOrb").Sum(b => b.Passive) * 0.6f * n.Enemies.Count(e => e.Hp > 0) + n.Teammates * (9f + 6f * n.Act);
@@ -600,7 +641,8 @@ public static partial class Planner
             }
             e.Vulnerable = Math.Max(0, e.Vulnerable - 1);
             e.Weak = Math.Max(0, e.Weak - 1);
-            e.Block = 0;
+            e.Plating = Math.Max(0, e.Plating - 1);
+            e.Block = e.Plating;
             e.Strength += e.Growth;
             e.TurnCap = e.TurnCap >= 0 ? Math.Max(e.TurnCap, 20) : -1;
             if (e.Move >= 0)
@@ -617,7 +659,7 @@ public static partial class Planner
                 {
                     e.Strength += done.Strength;
                 }
-                e.Block = done.Block;
+                e.Block += done.Block;
                 n.StrengthBonus -= done.SapStrength;
                 n.DexterityBonus -= done.SapDexterity;
                 e.Intangible = Math.Max(e.Intangible, done.Fade);
@@ -625,8 +667,15 @@ public static partial class Planner
                 e.Hp = e.Hp > 0 ? Math.Min(e.MaxHp, e.Hp + done.Heal) : 0;
                 for (int j = 0; j < done.Junk; j++)
                 {
-                    // Soul Fysh's Beckon move shuffles one Beckon into the draw pile and puts the other in the discard pile.
-                    piles.Add(Status(done.Card), done.Card == StatusCard.Beckon && done.Junk >= 2 && j == 0);
+                    // Soul Fysh's Beckon move shuffles one Beckon into the draw pile and puts the other in the
+                    // discard pile. In Dread a third one goes straight into your hand.
+                    bool beckons = done.Card == StatusCard.Beckon && done.Junk >= 2;
+                    if (beckons && done.Junk >= 3 && j == 1)
+                    {
+                        toHand.Add(Status(done.Card));
+                        continue;
+                    }
+                    piles.Add(Status(done.Card), done.ToDraw || beckons && j == 0);
                 }
                 if (done.Next.Count > 0)
                 {
@@ -677,6 +726,12 @@ public static partial class Planner
             {
                 piles.Discard.Add(card);
             }
+        }
+        hand.AddRange(toHand.Take(10 - hand.Count));
+        if (n.WitherDraw > 0 && toDraw > 0 && hand.Count < 10)
+        {
+            hand.Add(Wither(n.WitherDraw));
+            toDraw--;
         }
         piles.Draw(hand, toDraw);
         n.Cards = hand;

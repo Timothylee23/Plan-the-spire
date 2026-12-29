@@ -130,5 +130,21 @@ Check("six cards a turn at most", Relic(Fight(9, [Foe(90, 0)], Enumerable.Range(
 Check("only the first Block card is doubled", Relic(Fight(2, [Foe(90, 30)], Enumerable.Range(0, 2).Select(_ => Card("Wall", 1, CardKind.Skill, false, new Effect { Kind = Fx.Block, Amount = 10 })).ToArray()), new Charms { Vambrace = true, BlockMeasured = true }), p => p.BlockAtEnd == 15);
 Check("loses one HP less for each hit", Relic(Fight(0, [Foe(90, 5, 3)], Strike()), new Charms { LessLoss = 1 }), p => p.HpLoss == 12);
 
+// Dread mode practice fights: tougher bosses, and the act's Dominion on the other fights.
+void Truth(string what, bool ok)
+{
+    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {what}");
+    failed += ok ? 0 : 1;
+}
+Snapshot Run(bool dread, string dominion) => new() { Hp = 70, MaxHp = 80, Energy = 3, MaxEnergy = 3, Act = 1, Zone = "OVERGROWTH", NextBoss = "CEREMONIAL_BEAST_BOSS", Dread = dread, Dominion = dominion };
+Truth("Dread boss has its extra HP", DeckLab.Fights(Run(true, "CEREMONIAL_BEAST_BOSS"))[2][0].Enemies[0].MaxHp == 292 && DeckLab.Fights(Run(false, ""))[2][0].Enemies[0].MaxHp == 262);
+Truth("the boss fight has no Dominion", DeckLab.Fights(Run(true, "CEREMONIAL_BEAST_BOSS"))[2][0].Enemies[0].Growth == 0);
+Truth("Kaiser Crab's Dominion plates the hallway", DeckLab.Fights(Run(true, "KAISER_CRAB_BOSS"))[0][0].Enemies.All(e => e.Plating == 7 && e.Block == 7));
+Truth("Kin's Dominion weakens you", DeckLab.Fights(Run(true, "THE_KIN_BOSS"))[1].All(f => f.WeakTurns == 2 && f.FrailTurns == 2));
+Truth("Vantom's Dominion: Slippery 2 on elites, 1 in the hallway", DeckLab.Fights(Run(true, "VANTOM_BOSS")) is var v && v[0][0].Enemies.All(e => e.Slippery == 1) && v[1].All(f => f.Enemies.All(e => e.Slippery == 2)));
+List<Playable> basic = Enumerable.Range(0, 10).Select(i => i < 5 ? Card("Cleave", 1, CardKind.Attack, false, Hit(9, 3, 1, Scope.AllEnemies)) : Defend()).ToList();
+float calm = Planner.Dangers(Run(false, ""), basic, 8)[0], miasma = Planner.Dangers(Run(true, "THE_INSATIABLE_BOSS"), basic, 8)[0];
+Truth($"the Insatiable's Dominion makes hallways cost more ({calm:0.00} -> {miasma:0.00})", miasma > calm);
+
 Console.WriteLine(failed == 0 ? "All passed." : $"{failed} FAILED");
 return failed;

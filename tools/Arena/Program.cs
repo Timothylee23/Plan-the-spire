@@ -43,6 +43,19 @@ if (args.Length > 1 && args[1] == "trace")
     }
     return;
 }
+if (args.Length > 1 && args[1] == "dtrace")
+{
+    // One hallway practice fight turn by turn, in Dread if DREAD=1: Arena <folder> dtrace <deck file> [rounds]
+    Saved one = JsonSerializer.Deserialize<Saved>(File.ReadAllText(Path.Combine(args[0], args[2])), options)!;
+    if (Environment.GetEnvironmentVariable("DREAD") == "1")
+    {
+        one.Me.Dread = true;
+        one.Me.Dominion = Environment.GetEnvironmentVariable("DOMINION") ?? (one.Me.SecondBoss != "" ? one.Me.SecondBoss : one.Me.NextBoss);
+    }
+    Planner.Trace = Console.WriteLine;
+    Console.WriteLine($"danger {string.Join(' ', Planner.Dangers(one.Me, one.Deck, args.Length > 3 ? int.Parse(args[3]) : 1))}");
+    return;
+}
 if (args.Length > 1 && args[1] == "boss")
 {
     // Careful fights of saved decks against one boss: Arena <folder> boss <BOSS_ID> <fights per deck> <pattern> [Name=value]
@@ -69,6 +82,12 @@ if (args.Length > 1 && args[1] == "calib")
     {
         Saved one = JsonSerializer.Deserialize<Saved>(File.ReadAllText(files[i]), options)!;
         if (one.Me.OstyHp > 0 && one.Me.Charms.TurnSummon == 0) { one.Me.OstyHp = 1; one.Me.Charms.TurnSummon = 1; }
+        if (Environment.GetEnvironmentVariable("DREAD") == "1")
+        {
+            // The same deck in a Dread run: tougher bosses, and the act's Dominion on the other fights.
+            one.Me.Dread = true;
+            one.Me.Dominion = Environment.GetEnvironmentVariable("DOMINION") ?? (one.Me.SecondBoss != "" ? one.Me.SecondBoss : one.Me.NextBoss);
+        }
         int floor = int.Parse(Path.GetFileNameWithoutExtension(files[i]).Split('-')[^1].Split('.')[0]);
         lines[i] = floor is 17 or 33 or 48 or 49
             ? $"{Path.GetFileName(files[i])} boss {Planner.BossOdds(one.Me, one.Deck, rounds):0.000}"

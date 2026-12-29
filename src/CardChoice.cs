@@ -22,6 +22,7 @@ public static class CardChoice
     // Knowledge Demon makes you pick a curse three times. Disintegration stacks into big damage every
     // turn, so take it at most once: lose a card of draw first, then cap plays at three unless the deck
     // lives on many cheap cards, and give up an energy only once Disintegration is already in play.
+    // In Dread its Dominion offers Sloth or Amnesia at the start of other fights.
     private static float CurseWorth(CardModel c, Player player)
     {
         MegaCrit.Sts2.Core.Entities.Creatures.Creature me = player.Creature;
@@ -34,6 +35,10 @@ public static class CardChoice
             "MindRot" => 20,
             "Sloth" => cheap > 0.25f ? 5 : 20,
             "WasteAway" => burning > 0 ? 20 : 5,
+            // Only the Knowledge Demon's Dominion in Dread offers it, against Sloth. It costs just the first turn's
+            // draw and energy, while Sloth lasts the whole fight; Sloth costs little only to a deck that seldom
+            // plays more than 3 cards a turn anyway.
+            "Amnesia" => cheap <= 0.1f && player.MaxEnergy <= 3 ? 4 : 25,
             _ => 0
         };
     }

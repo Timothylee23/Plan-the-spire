@@ -46,9 +46,7 @@ public static partial class Planner
         player.SecondBoss = "";
         Snapshot start = DeckLab.Fights(player)[2][0];
         Piles piles = new(deck, new List<Playable>(), seed);
-        start.Cards = new List<Playable>();
-        piles.Draw(start.Cards, start.HandDraw + start.NextDraw);
-        start.NextDraw = 0;
+        Deal(start, piles);
         (_, State state, float turnsLeft) = carefully ? Choose(piles.ShownOn(start)) : Search(start, QuickBeam, null);
         return Simulate(start, state, turnsLeft, piles, new Random(seed), 30, carefully);
     }
@@ -71,9 +69,7 @@ public static partial class Planner
                 Snapshot start = fights[f][round % fights[f].Length].Copy();
                 start.Enemies = start.Enemies.Select(e => e.Copy()).ToList();
                 Piles piles = new(decks[deck].Deck, new List<Playable>(), seed);
-                start.Cards = new List<Playable>();
-                piles.Draw(start.Cards, start.HandDraw + start.NextDraw);
-                start.NextDraw = 0;
+                Deal(start, piles);
                 (_, State state, float turnsLeft) = Search(start, QuickBeam, null);
                 total[deck, round] += weights[f] * Simulate(start, state, turnsLeft, piles, new Random(seed), LabHorizon);
             }
@@ -87,16 +83,57 @@ public static class DeckLab
     public const int MostEnemies = 5;
 
     // Typical hallway groups, the zone's elites and the act's boss (the map shows which one is
-    // coming), with their real numbers on high Ascension.
+    // coming), with their real numbers on high Ascension, and in Dread mode with the act's Dominion.
     public static Snapshot[][] Fights(Snapshot player)
     {
         Snapshot[] typical = Typical(player);
-        return new[]
+        Snapshot[][] fights =
         {
             new[] { typical[0] },
             Elites(player.Zone) is { } elites ? elites.Select(e => Fight(player, false, e)).ToArray() : new[] { typical[1] },
             Bosses(player) is { Length: > 0 } bosses ? bosses : new[] { typical[2] }
         };
+        if (player.Dread)
+        {
+            fights[0].ToList().ForEach(f => Dominate(f, player.Dominion, false));
+            fights[1].ToList().ForEach(f => Dominate(f, player.Dominion, true));
+            if (Boss(player.NextBoss, false) == null)
+            {
+                fights[2].ToList().ForEach(f => f.Enemies.ForEach(e => e.Hp = e.MaxHp = (int)(e.Hp * 1.08f))); // the typical boss: Dread adds about 8% HP
+            }
+        }
+        return fights;
+    }
+
+    // What the act's Dominion does to a hallway or elite fight in Dread. The boss fight has none.
+    private static void Dominate(Snapshot s, string dominion, bool elite)
+    {
+        bool group = s.Enemies.Count > 1;
+        foreach (Enemy e in s.Enemies)
+        {
+            switch (dominion)
+            {
+                case "VANTOM_BOSS": e.Slippery += elite ? 2 : 1; break;
+                case "CEREMONIAL_BEAST_BOSS": e.Growth += 1; break;
+                case "WATERFALL_GIANT_BOSS": e.Explosive += group ? 3 : elite ? 7 : 5; break;
+                case "KAISER_CRAB_BOSS": e.Plating += 7; e.Block += 7; break;
+                case "TEST_SUBJECT_BOSS":
+                    e.Strength += 3;
+                    e.HitDamage += e.HitCount > 0 ? 3 : 0;
+                    break;
+            }
+        }
+        switch (dominion)
+        {
+            case "THE_KIN_BOSS": s.WeakTurns += 2; s.FrailTurns += 2; break;
+            case "QUEEN_BOSS": s.ComingDebuff = 3; break;
+            case "LAGAVULIN_MATRIARCH_BOSS": s.ComingSap = 1; break;
+            case "THE_INSATIABLE_BOSS": s.Miasma = 3; s.EndTurnDamage += 3; break; // 2 + the turn number
+            case "AEONGLASS_BOSS": s.WitherDraw = 3; break;
+            case "SOUL_FYSH_BOSS": s.StartBeckons = 1; break;
+            // A choice of Sloth (3 cards a turn) or Amnesia (2 fewer cards and 1 less energy on the first turn).
+            case "KNOWLEDGE_DEMON_BOSS": s.Energy -= 1; s.NextDraw -= 2; break;
+        }
     }
 
     private static Snapshot[] Bosses(Snapshot player)
@@ -104,7 +141,7 @@ public static class DeckLab
         List<Snapshot> fights = new();
         foreach (string name in new[] { player.NextBoss, player.SecondBoss })
         {
-            if (Boss(name) is { } boss)
+            if (Boss(name, player.Dread) is { } boss)
             {
                 fights.Add(Fight(player, true, boss));
             }
@@ -142,34 +179,42 @@ public static class DeckLab
         _ => null
     };
 
-    private static List<Enemy>? Boss(string name) => name switch
+    // In Dread (d) bosses have more HP, Strength, Slippery and so on, as the game's code gives them.
+    private static List<Enemy>? Boss(string name, bool d)
     {
-        "VANTOM_BOSS" => With(Solo(183, M(8), M(7, 2), M(30, 1, 0, 3), M(0, 0, 2)), e => e.Slippery = 9),
-        "CEREMONIAL_BEAST_BOSS" => Solo(262, M(0), M(20, 1, 2), M(20, 1, 2), M(20, 1, 2), M(20, 1, 2), M(0), M(17), M(19, 1, 4)),
-        "THE_KIN_BOSS" => Kin(),
-        "WATERFALL_GIANT_BOSS" => new() { Pattern(250, 1, Steam(20, M(0)), Steam(3, Curse(M(16), 1)), Steam(3, M(11)), Steam(3, new EnemyMove { Heal = 15 }), Steam(3, M(26)), Steam(3, M(14))) },
-        "SOUL_FYSH_BOSS" => Solo(221, Adds(StatusCard.Beckon, M(0, 0, 0, 2)), M(18), Adds(StatusCard.Beckon, M(8, 1, 0, 1)), new EnemyMove { Fade = 1 }, Curse(M(15), 0, 0, 3)),
-        "LAGAVULIN_MATRIARCH_BOSS" => new() { Pattern(233, 2, Blocks(12, M(0)), Blocks(12, M(0)), M(21), M(10, 2), Blocks(14, M(14)), new EnemyMove { Strength = 2, SapStrength = 2, SapDexterity = 2 }) },
-        "THE_INSATIABLE_BOSS" => Solo(341, M(0, 0, 0, 3), M(9, 2), M(31), M(0, 0, 3), M(9, 2)),
-        "KNOWLEDGE_DEMON_BOSS" => Solo(399, M(0), M(18), M(9, 3), new EnemyMove { Damage = 13, Hits = 1, Strength = 3, Heal = 30 }),
-        "KAISER_CRAB_BOSS" => new() { Make(219, 0, M(14), M(4), Curse(M(7, 2), 2, 2), M(0, 0, 3), M(14)), Make(209, 0, M(4), M(20), M(0, 0, 3), M(35), M(0)) },
-        "QUEEN_BOSS" => new() { Queen(), Servant(Pattern(211, 2, M(32), M(22), M(8, 3), M(16), M(16))) },
-        "TEST_SUBJECT_BOSS" => With(Solo(111, M(22), Curse(M(16), 0, 0, 1)), e => { e.Enrage = 3; e.Then = SecondForm(true); }),
-        "AEONGLASS_BOSS" => With(Solo(535, Blocks(33, M(26)), M(12, 2), Adds(StatusCard.Wither, M(0, 0, 5, 4))), e => e.Artifact = 3),
-        _ => null
-    };
+        int Plus(int value, int dread) => d ? value + dread : value;
+        return name switch
+        {
+            "VANTOM_BOSS" => With(Solo(183, M(8), M(7, 2), M(30, 1, 0, 3), M(0, 0, Plus(2, 1))), e => e.Slippery = Plus(9, 2)),
+            // In Dread, once its Plow is broken it also gains 2 Strength every turn.
+            "CEREMONIAL_BEAST_BOSS" => Solo(Plus(262, 30), M(0), M(20, 1, Plus(2, 1)), M(20, 1, Plus(2, 1)), M(20, 1, Plus(2, 1)), M(20, 1, Plus(2, 1)), M(0, 0, Plus(0, 2)), M(17, 1, Plus(0, 2)), M(19, 1, Plus(4, 2))),
+            "THE_KIN_BOSS" => Kin(d),
+            "WATERFALL_GIANT_BOSS" => new() { Pattern(250, 1, Steam(20, M(0)), Steam(Plus(3, 1), Curse(M(16), 1)), Steam(Plus(3, 1), M(11)), Steam(Plus(3, 1), new EnemyMove { Heal = 15 }), Steam(Plus(3, 1), M(26)), Steam(Plus(3, 1), M(14))) },
+            "SOUL_FYSH_BOSS" => Solo(221, Adds(StatusCard.Beckon, M(0, 0, 0, Plus(2, 1))), M(18), Adds(StatusCard.Beckon, M(8, 1, 0, 1)), new EnemyMove { Fade = 1 }, Curse(M(15), 0, 0, 3)),
+            "LAGAVULIN_MATRIARCH_BOSS" => new() { Pattern(Plus(233, 22), 2, Blocks(12, M(0)), Blocks(12, M(0)), M(21), M(10, 2), Blocks(Plus(14, 2), M(Plus(14, 2))), new EnemyMove { Strength = 2, SapStrength = Plus(2, 1), SapDexterity = Plus(2, 1) }) },
+            "THE_INSATIABLE_BOSS" => Solo(Plus(341, 20), M(0, 0, 0, 3), M(9, 2), M(31), M(0, 0, 3), M(9, 2)),
+            "KNOWLEDGE_DEMON_BOSS" => Solo(399, M(0), M(18), M(9, 3), new EnemyMove { Damage = 13, Hits = 1, Strength = 3, Heal = 30 }),
+            "KAISER_CRAB_BOSS" => With(new() { Make(219, 0, M(14), M(4), Curse(M(7, 2), 2, 2), M(0, 0, 3), M(14)), Make(209, 0, M(4), M(20), M(0, 0, 3), M(Plus(35, 5)), M(0)) }, e => { e.Plating = e.Block = Plus(0, 14); }),
+            "QUEEN_BOSS" => new() { Queen(d), Servant(Pattern(211, 2, M(Plus(32, 5)), M(22), M(8, 3), M(16), M(16))) },
+            "TEST_SUBJECT_BOSS" => With(Solo(111, M(22), Curse(M(16), 0, 0, 1)), e => { e.Enrage = Plus(3, 1); e.Then = SecondForm(true, d); }),
+            "AEONGLASS_BOSS" => With(Solo(535, Blocks(33, M(26)), M(12, 2), Adds(StatusCard.Wither, M(0, 0, 5, Plus(4, 1)))), e => { e.Artifact = 3; e.Moves[2].ToDraw = d; }),
+            _ => null
+        };
+    }
 
     // Test Subject gets up twice. The second form hits once more every turn; the third can only be hurt every other turn.
-    public static Enemy SecondForm(bool tough)
+    // In Dread the second form's claws hit once more, and the third form's growl gives 3 more Strength.
+    public static Enemy SecondForm(bool tough, bool dread = false)
     {
-        Enemy e = Pattern(tough ? 212 : 200, 5, M(11, 3), M(11, 4), M(11, 5), M(11, 6), M(11, 7), M(11, 8));
-        e.Then = ThirdForm(tough);
+        int more = dread ? 1 : 0;
+        Enemy e = Pattern(tough ? 212 : 200, 5, M(11, 3 + more), M(11, 4 + more), M(11, 5 + more), M(11, 6 + more), M(11, 7 + more), M(11, 8 + more));
+        e.Then = ThirdForm(tough, dread);
         return e;
     }
 
-    public static Enemy ThirdForm(bool tough)
+    public static Enemy ThirdForm(bool tough, bool dread = false)
     {
-        Enemy e = Make(tough ? 313 : 300, 0, M(11, 3), M(45), Adds(StatusCard.Burn, M(0, 0, 3, 5)));
+        Enemy e = Make(tough ? 313 : 300, 0, M(11, 3), M(45), Adds(StatusCard.Burn, M(0, 0, dread ? 6 : 3, 5)));
         e.Flickers = true;
         return e;
     }
@@ -198,19 +243,24 @@ public static class DeckLab
         return move;
     }
 
-    private static Enemy Queen()
+    // In Dread the Queen starts with both of her first two moves at once, and strengthens her Amalgam by 2.
+    private static Enemy Queen(bool dread)
     {
-        Enemy queen = Pattern(419, 3, M(0), Curse(M(0), 99, 99, 99), new EnemyMove { Block = 20, Strength = 1, ForMinions = true }, M(4, 5), M(18), M(0, 0, 2));
+        Enemy queen = Pattern(419, 3, M(0), Curse(M(0), 99, 99, 99), new EnemyMove { Block = 20, Strength = dread ? 2 : 1, ForMinions = true }, M(4, 5), M(18), M(0, 0, 2));
         queen.Moves[1].Next = new() { 2, 3 };
         queen.Moves[2].Next = new() { 2, 3 };
+        queen.Move = dread ? 1 : 0;
         return queen;
     }
 
-    private static List<Enemy> Kin()
+    // In Dread the Kin bring a third follower.
+    private static List<Enemy> Kin(bool dread)
     {
         List<Enemy> kin = Solo(199, Curse(M(9), 0, 1), Curse(M(9), 1), M(3, 3), M(0, 0, 3));
-        kin.Add(Servant(Make(62, 0, M(5), M(2, 2), M(0, 0, 3))));
-        kin.Add(Servant(Make(62, 1, M(5), M(2, 2), M(0, 0, 3))));
+        for (int i = 0; i < (dread ? 3 : 2); i++)
+        {
+            kin.Add(Servant(Make(62, i % 2, M(5), M(2, 2), M(0, 0, 3))));
+        }
         return kin;
     }
 

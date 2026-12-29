@@ -57,7 +57,11 @@ public static class SnapshotBuilder
             Gambit = Power(me, "TheGambitPower") > 0,
             HandSpace = 10 - mine.Hand.Cards.Count,
             ShivDamage = 4 + Power(me, "StrengthPower") ,
-            Act = player.RunState.CurrentActIndex + 1,
+            Act = player.RunState.CurrentActIndex + 1, Dread = MegaCrit.Sts2.Core.Runs.RunManager.Instance.IsDread(),
+            // Dominions in Dread: next turn's damage grows by 1, a Wither comes every turn, debuffs come next turn.
+            Miasma = me.Powers.OfType<InsatiableDominionPower>().Sum(p => p.DynamicVars.Damage.IntValue),
+            WitherDraw = Power(me, "AeonglassDominionPower") > 0 ? 3 : 0,
+            ComingDebuff = Power(me, "YouAreMinePower"), ComingSap = Power(me, "LagavulinMatriarchDominionPower"),
             Boss = room == RoomType.Boss, Elite = room == RoomType.Elite, MoreToCome = room == RoomType.Boss && BossFollows(player)
         };
         foreach (Creature e in enemies)
@@ -183,7 +187,7 @@ public static class SnapshotBuilder
             HitCap = Power(e, "HardToKillPower"), Intangible = Power(e, "IntangiblePower"), Flickers = Power(e, "NemesisPower") > 0,
             Regrow = Power(e, "ReattachPower"), Down = e.Monster?.NextMove.Id == "REATTACH_MOVE" ? 1 : 0,
             Eruption = Power(e, "SteamEruptionPower"), Bomb = e.CurrentHp > 100_000_000,
-            Slippery = Power(e, "SlipperyPower"),
+            Slippery = Power(e, "SlipperyPower"), Plating = Power(e, "PlatingPower"),
             CurlUp = Power(e, "CurlUpPower"), Thorns = Power(e, "ThornsPower"),
             JunkPerHit = Power(e, "PersonalHivePower"), Enrage = Power(e, "EnragePower"),
             Explosive = Power(e, "ExplosivePower"), Growth = Power(e, "RitualPower") + Power(e, "TerritorialPower")
@@ -198,7 +202,8 @@ public static class SnapshotBuilder
         }
         if (Power(e, "AdaptablePower") > 0)
         {
-            enemy.Then = e.MaxHp < 180 ? DeckLab.SecondForm(e.MaxHp > 105) : DeckLab.ThirdForm(e.MaxHp > 205);
+            bool dread = MegaCrit.Sts2.Core.Runs.RunManager.Instance.IsDread();
+            enemy.Then = e.MaxHp < 180 ? DeckLab.SecondForm(e.MaxHp > 105, dread) : DeckLab.ThirdForm(e.MaxHp > 205, dread);
         }
         enemy.MeasuredVulnerable = enemy.Vulnerable > 0;
         enemy.MeasuredWeak = enemy.Weak > 0;
@@ -214,7 +219,13 @@ public static class SnapshotBuilder
 
     private static EnemyMove ReadMove(MoveState move, Creature e, ICombatState combat)
     {
-        EnemyMove m = new() { Steam = e.Monster is MegaCrit.Sts2.Core.Models.Monsters.WaterfallGiant ? 3 : 0, Fade = e.Monster is MegaCrit.Sts2.Core.Models.Monsters.SoulFysh && move.Id == "FADE_MOVE" ? 1 : 0 };
+        bool dread = MegaCrit.Sts2.Core.Runs.RunManager.Instance.IsDread();
+        EnemyMove m = new()
+        {
+            Steam = e.Monster is MegaCrit.Sts2.Core.Models.Monsters.WaterfallGiant ? (dread ? 4 : 3) : 0,
+            Fade = e.Monster is MegaCrit.Sts2.Core.Models.Monsters.SoulFysh && move.Id == "FADE_MOVE" ? 1 : 0,
+            ToDraw = dread && e.Monster is MegaCrit.Sts2.Core.Models.Monsters.Aeonglass // its Withers go into the draw pile
+        };
         foreach (AbstractIntent intent in move.Intents)
         {
             switch (intent)

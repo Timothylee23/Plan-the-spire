@@ -88,6 +88,8 @@ public sealed class EnemyMove
     // Turns the enemy can't be hurt for more than 1 per hit, and what it adds to its final explosion.
     public int Fade, Steam;
     public int Heal;
+    // Its status cards are shuffled into your draw pile instead of going to the discard pile (Aeonglass in Dread).
+    public bool ToDraw;
     // Debuffs it puts on you.
     public int Weak, Frail, Vulnerable;
     // It strengthens the minions instead of itself, and is only used while one is alive.
@@ -130,6 +132,8 @@ public sealed class Enemy
     // Punishments: damage to you per attack hit, junk cards per attack hit, Strength per Skill played.
     // Damage to you when it dies, and Strength it gains every turn.
     public int Thorns, JunkPerHit, Enrage, Explosive, Growth;
+    // Block it gains at the end of each of its turns, 1 less every turn (Kaiser Crab's Dominion in Dread).
+    public int Plating;
 }
 
 public sealed class Orb
@@ -184,6 +188,15 @@ public sealed class Snapshot
     public string Zone = "";
     // The boss the map shows for this act, for practice fights.
     public string NextBoss = "", SecondBoss = "";
+    // Dread mode: the bosses are tougher, and the act's Dominion (named by its boss) changes every other fight.
+    public bool Dread;
+    public string Dominion = "";
+    // Dominion effects that last through the fight: damage at the end of each turn that grows by 1 every
+    // turn (the Insatiable), a Wither drawn every turn that deals this much in hand (Aeonglass), Weak,
+    // Vulnerable and Frail coming next turn (the Queen), Strength and Dexterity lost next turn (Lagavulin).
+    public int Miasma, WitherDraw, ComingDebuff, ComingSap;
+    // Status cards shuffled into the draw pile when a practice fight starts (Soul Fysh's Dominion).
+    public int StartBeckons;
     // Lasting effects (see Engine.cs). Those already in force when the fight was read are included.
     public float[] Engine = new float[(int)Lasting.Count];
     // Cards already played this turn, Doom on you, and Forge not yet in the Sovereign Blade's number.
